@@ -10,33 +10,168 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as LoginIndexRouteImport } from './routes/login/index'
+import { Route as OnboardingIndexRouteImport } from './routes/onboarding/index'
+import { Route as SettingsIndexRouteImport } from './routes/settings/index'
+import { Route as SetupIndexRouteImport } from './routes/setup/index'
+import { Route as UnlockIndexRouteImport } from './routes/unlock/index'
+import { Route as WelcomeIndexRouteImport } from './routes/welcome/index'
+import { Route as ServicesServiceIndexRouteImport } from './routes/services/$service/index'
+import { Route as SettingsAccountsIndexRouteImport } from './routes/settings/accounts/index'
+import { Route as SettingsSecurityIndexRouteImport } from './routes/settings/security/index'
+import { Route as SettingsAccountsNewIndexRouteImport } from './routes/settings/accounts/new/index'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LoginIndexRoute = LoginIndexRouteImport.update({
+  id: '/login/',
+  path: '/login/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OnboardingIndexRoute = OnboardingIndexRouteImport.update({
+  id: '/onboarding/',
+  path: '/onboarding/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsIndexRoute = SettingsIndexRouteImport.update({
+  id: '/settings/',
+  path: '/settings/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SetupIndexRoute = SetupIndexRouteImport.update({
+  id: '/setup/',
+  path: '/setup/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const UnlockIndexRoute = UnlockIndexRouteImport.update({
+  id: '/unlock/',
+  path: '/unlock/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WelcomeIndexRoute = WelcomeIndexRouteImport.update({
+  id: '/welcome/',
+  path: '/welcome/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ServicesServiceIndexRoute = ServicesServiceIndexRouteImport.update({
+  id: '/services/$service/',
+  path: '/services/$service/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsAccountsIndexRoute = SettingsAccountsIndexRouteImport.update({
+  id: '/settings/accounts/',
+  path: '/settings/accounts/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsSecurityIndexRoute = SettingsSecurityIndexRouteImport.update({
+  id: '/settings/security/',
+  path: '/settings/security/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsAccountsNewIndexRoute =
+  SettingsAccountsNewIndexRouteImport.update({
+    id: '/settings/accounts/new/',
+    path: '/settings/accounts/new/',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/login/': typeof LoginIndexRoute
+  '/onboarding/': typeof OnboardingIndexRoute
+  '/settings/': typeof SettingsIndexRoute
+  '/setup/': typeof SetupIndexRoute
+  '/unlock/': typeof UnlockIndexRoute
+  '/welcome/': typeof WelcomeIndexRoute
+  '/services/$service/': typeof ServicesServiceIndexRoute
+  '/settings/accounts/': typeof SettingsAccountsIndexRoute
+  '/settings/security/': typeof SettingsSecurityIndexRoute
+  '/settings/accounts/new/': typeof SettingsAccountsNewIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/login': typeof LoginIndexRoute
+  '/onboarding': typeof OnboardingIndexRoute
+  '/settings': typeof SettingsIndexRoute
+  '/setup': typeof SetupIndexRoute
+  '/unlock': typeof UnlockIndexRoute
+  '/welcome': typeof WelcomeIndexRoute
+  '/services/$service': typeof ServicesServiceIndexRoute
+  '/settings/accounts': typeof SettingsAccountsIndexRoute
+  '/settings/security': typeof SettingsSecurityIndexRoute
+  '/settings/accounts/new': typeof SettingsAccountsNewIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/login/': typeof LoginIndexRoute
+  '/onboarding/': typeof OnboardingIndexRoute
+  '/settings/': typeof SettingsIndexRoute
+  '/setup/': typeof SetupIndexRoute
+  '/unlock/': typeof UnlockIndexRoute
+  '/welcome/': typeof WelcomeIndexRoute
+  '/services/$service/': typeof ServicesServiceIndexRoute
+  '/settings/accounts/': typeof SettingsAccountsIndexRoute
+  '/settings/security/': typeof SettingsSecurityIndexRoute
+  '/settings/accounts/new/': typeof SettingsAccountsNewIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/login/'
+    | '/onboarding/'
+    | '/settings/'
+    | '/setup/'
+    | '/unlock/'
+    | '/welcome/'
+    | '/services/$service/'
+    | '/settings/accounts/'
+    | '/settings/security/'
+    | '/settings/accounts/new/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/login'
+    | '/onboarding'
+    | '/settings'
+    | '/setup'
+    | '/unlock'
+    | '/welcome'
+    | '/services/$service'
+    | '/settings/accounts'
+    | '/settings/security'
+    | '/settings/accounts/new'
+  id:
+    | '__root__'
+    | '/'
+    | '/login/'
+    | '/onboarding/'
+    | '/settings/'
+    | '/setup/'
+    | '/unlock/'
+    | '/welcome/'
+    | '/services/$service/'
+    | '/settings/accounts/'
+    | '/settings/security/'
+    | '/settings/accounts/new/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  LoginIndexRoute: typeof LoginIndexRoute
+  OnboardingIndexRoute: typeof OnboardingIndexRoute
+  SettingsIndexRoute: typeof SettingsIndexRoute
+  SetupIndexRoute: typeof SetupIndexRoute
+  UnlockIndexRoute: typeof UnlockIndexRoute
+  WelcomeIndexRoute: typeof WelcomeIndexRoute
+  ServicesServiceIndexRoute: typeof ServicesServiceIndexRoute
+  SettingsAccountsIndexRoute: typeof SettingsAccountsIndexRoute
+  SettingsSecurityIndexRoute: typeof SettingsSecurityIndexRoute
+  SettingsAccountsNewIndexRoute: typeof SettingsAccountsNewIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +183,91 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/login/': {
+      id: '/login/'
+      path: '/login'
+      fullPath: '/login/'
+      preLoaderRoute: typeof LoginIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/onboarding/': {
+      id: '/onboarding/'
+      path: '/onboarding'
+      fullPath: '/onboarding/'
+      preLoaderRoute: typeof OnboardingIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/': {
+      id: '/settings/'
+      path: '/settings'
+      fullPath: '/settings/'
+      preLoaderRoute: typeof SettingsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/setup/': {
+      id: '/setup/'
+      path: '/setup'
+      fullPath: '/setup/'
+      preLoaderRoute: typeof SetupIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/unlock/': {
+      id: '/unlock/'
+      path: '/unlock'
+      fullPath: '/unlock/'
+      preLoaderRoute: typeof UnlockIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/welcome/': {
+      id: '/welcome/'
+      path: '/welcome'
+      fullPath: '/welcome/'
+      preLoaderRoute: typeof WelcomeIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/services/$service/': {
+      id: '/services/$service/'
+      path: '/services/$service'
+      fullPath: '/services/$service/'
+      preLoaderRoute: typeof ServicesServiceIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/accounts/': {
+      id: '/settings/accounts/'
+      path: '/settings/accounts'
+      fullPath: '/settings/accounts/'
+      preLoaderRoute: typeof SettingsAccountsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/security/': {
+      id: '/settings/security/'
+      path: '/settings/security'
+      fullPath: '/settings/security/'
+      preLoaderRoute: typeof SettingsSecurityIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/accounts/new/': {
+      id: '/settings/accounts/new/'
+      path: '/settings/accounts/new'
+      fullPath: '/settings/accounts/new/'
+      preLoaderRoute: typeof SettingsAccountsNewIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  LoginIndexRoute: LoginIndexRoute,
+  OnboardingIndexRoute: OnboardingIndexRoute,
+  SettingsIndexRoute: SettingsIndexRoute,
+  SetupIndexRoute: SetupIndexRoute,
+  UnlockIndexRoute: UnlockIndexRoute,
+  WelcomeIndexRoute: WelcomeIndexRoute,
+  ServicesServiceIndexRoute: ServicesServiceIndexRoute,
+  SettingsAccountsIndexRoute: SettingsAccountsIndexRoute,
+  SettingsSecurityIndexRoute: SettingsSecurityIndexRoute,
+  SettingsAccountsNewIndexRoute: SettingsAccountsNewIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

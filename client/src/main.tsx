@@ -1,12 +1,25 @@
-import ReactDOM from 'react-dom/client'
-import { RouterProvider } from '@tanstack/react-router'
-import { getRouter } from './router'
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { RouterProvider } from "@tanstack/react-router";
+import ReactDOM from "react-dom/client";
 
-const router = getRouter()
+import { Toaster } from "@/components/ui/sonner";
+import { TooltipProvider } from "@/components/ui/tooltip";
 
-const rootElement = document.getElementById('app')!
+import { getRouter } from "./router";
 
-if (!rootElement.innerHTML) {
-  const root = ReactDOM.createRoot(rootElement)
-  root.render(<RouterProvider router={router} />)
+const router = getRouter();
+const queryClient = new QueryClient({
+	defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
+});
+const rootElement = document.getElementById("app");
+
+if (rootElement && !rootElement.innerHTML) {
+	ReactDOM.createRoot(rootElement).render(
+		<QueryClientProvider client={queryClient}>
+			<TooltipProvider>
+				<RouterProvider router={router} />
+			</TooltipProvider>
+			<Toaster richColors position="bottom-left" />
+		</QueryClientProvider>,
+	);
 }

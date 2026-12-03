@@ -1,0 +1,118 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// One row: the AES-256-GCM vault (every account's keys), encrypted with the master password
+model Vault {
+  id        String   @id @default("default")
+  data      Json
+  updatedAt DateTime @updatedAt
+
+  @@map("vaults")
+}
+
+// Chats belong to the AWS account that was active when they started
+model Conversation {
+  id        String   @id @default(uuid())
+  accountId String
+  title     String
+  messages  Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([accountId, updatedAt])
+  @@map("conversations")
+}
+
+// One row per executed write step, after scrubbing
+model AuditEntry {
+  id          String   @id @default(uuid())
+  accountId   String
+  accountName String
+  actionId    String
+  planTitle   String
+  stepId      String
+  cmd         Json
+  exitCode    Int
+  createdAt   DateTime @default(now())
+
+  @@index([accountId, createdAt])
+  @@map("audit_entries")
+}
+
+model PermissionSnapshot {
+  id          String   @id @default(uuid())
+  accountId   String
+  identityArn String
+  source      String
+  map         Json
+  createdAt   DateTime @default(now())
+
+  @@index([accountId, createdAt])
+  @@map("permission_snapshots")
+}
+
+// Better Auth: the single app user, sessions, password credential, verification tokens
+model User {
+  id            String    @id
+  name          String
+  email         String    @unique
+  emailVerified Boolean   @default(false)
+  image         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  sessions      Session[]
+  accounts      Account[]
+
+  @@map("user")
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("session")
+}
+
+// Better Auth credential row (not an AWS account)
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@map("verification")
+}

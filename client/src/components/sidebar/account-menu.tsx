@@ -1,0 +1,79 @@
+import { Link } from "@tanstack/react-router";
+import {
+	CheckIcon,
+	ChevronsUpDownIcon,
+	CloudIcon,
+	PlusIcon,
+} from "lucide-react";
+
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuLabel,
+	DropdownMenuSeparator,
+	DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+	SidebarMenu,
+	SidebarMenuButton,
+	SidebarMenuItem,
+} from "@/components/ui/sidebar";
+import type { UnlockedStatus } from "@/lib/types";
+import { useActivateAccount } from "@/routes/_lib/api/accounts/hook";
+
+type AccountMenuProps = { status: UnlockedStatus };
+
+export const AccountMenu = ({ status }: AccountMenuProps) => {
+	const { mutate: activate, isPending: isSwitching } = useActivateAccount();
+
+	return (
+		<SidebarMenu>
+			<SidebarMenuItem>
+				<DropdownMenu>
+					<DropdownMenuTrigger asChild>
+						<SidebarMenuButton
+							size="lg"
+							disabled={isSwitching}
+							className="data-[state=open]:bg-sidebar-accent"
+						>
+							<div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
+								<CloudIcon className="size-4" />
+							</div>
+							<div className="grid flex-1 text-left text-sm leading-tight">
+								<span className="truncate font-semibold">
+									{status.accountName}
+								</span>
+								<span className="truncate font-mono text-xs text-muted-foreground">
+									{status.identity?.account ?? "keys invalid"} · {status.region}
+								</span>
+							</div>
+							<ChevronsUpDownIcon className="ml-auto" />
+						</SidebarMenuButton>
+					</DropdownMenuTrigger>
+					<DropdownMenuContent className="min-w-60" align="start" side="bottom">
+						<DropdownMenuLabel className="text-xs text-muted-foreground">
+							Switch AWS account
+						</DropdownMenuLabel>
+						{status.accounts.map((a) => (
+							<DropdownMenuItem key={a.id} onClick={() => activate(a.id)}>
+								<span className="flex-1">{a.name}</span>
+								<span className="font-mono text-xs text-muted-foreground">
+									{a.endpointUrl ? "local" : (a.identity?.account ?? "")}
+								</span>
+								{a.active && <CheckIcon />}
+							</DropdownMenuItem>
+						))}
+						<DropdownMenuSeparator />
+						<DropdownMenuItem asChild>
+							<Link to="/settings/accounts/new">
+								<PlusIcon />
+								Add account
+							</Link>
+						</DropdownMenuItem>
+					</DropdownMenuContent>
+				</DropdownMenu>
+			</SidebarMenuItem>
+		</SidebarMenu>
+	);
+};

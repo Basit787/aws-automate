@@ -1,0 +1,41 @@
+import type { PermissionMap } from '../permissions/derive.js';
+import { deployGithub } from './definitions/deploy-github.js';
+import { ec2Actions } from './definitions/ec2.js';
+import { ecsActions } from './definitions/ecs.js';
+import { fallbackAction } from './definitions/fallback.js';
+import { identityActions } from './definitions/identity.js';
+import { lambdaActions } from './definitions/lambda.js';
+import { s3Actions } from './definitions/s3.js';
+import { serviceListActions } from './definitions/service-lists.js';
+import type { Action } from './types.js';
+
+export const ALL_ACTIONS: Action[] = [
+  ...identityActions,
+  ...s3Actions,
+  ...ec2Actions,
+  ...lambdaActions,
+  ...ecsActions,
+  deployGithub,
+  ...serviceListActions,
+  fallbackAction,
+];
+
+const BY_ID = new Map(ALL_ACTIONS.map((a) => [a.id, a]));
+
+export function getAction(id: string): Action | undefined {
+  return BY_ID.get(id);
+}
+
+/** IAM actions this action needs that the permission map says are denied. */
+export function missingPermissions(action: Action, map: PermissionMap): string[] {
+  if (action.alwaysAvailable) return [];
+  const missing = action.iamActions.filter((a) => map.actions[a] === 'denied');
+  if (map.services[action.service]?.[action.level] === 'denied' && !missing.length) {
+    missing.push(`${action.service} ${action.level} permission`);
+  }
+  return missing;
+}
+
+export function availableFor(map: PermissionMap): Action[] {
+  return ALL_ACTIONS.filter((a) => missingPermissions(a, map).length === 0);
+}

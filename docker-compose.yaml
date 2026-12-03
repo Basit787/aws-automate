@@ -1,0 +1,59 @@
+name: aws-automate
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: aws_automate
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aws_automate}
+      POSTGRES_DB: aws_automate
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aws_automate -d aws_automate"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  server:
+    build: ./server
+    env_file:
+      - path: ./server/.env
+        required: false
+    environment:
+      HOST: 0.0.0.0
+      PORT: "3001"
+      DATA_DIR: /app/data
+      DATABASE_URL: postgresql://aws_automate:${POSTGRES_PASSWORD:-aws_automate}@postgres:5432/aws_automate
+      BETTER_AUTH_URL: http://localhost:3000
+    ports:
+      # local only: never expose the API (and the unlocked keys) to the network
+      - "127.0.0.1:3001:3001"
+    volumes:
+      - ./server/data:/app/data
+      # lets the GitHub → ECS deploy run `docker build/push` on the host daemon
+      - /var/run/docker.sock:/var/run/docker.sock
+    extra_hosts:
+      # reach services on the Mac, e.g. a local AWS emulator (Floci) at http://host.docker.internal:4566
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  client:
+    build: ./client
+    environment:
+      HOST: 0.0.0.0
+      API_TARGET: http://server:3001
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - server
+    restart: unless-stopped
+
+volumes:
+  pgdata:

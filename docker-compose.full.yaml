@@ -1,0 +1,48 @@
+# Adds Ollama (the chatbot model) and Floci (a local AWS emulator) on top of docker-compose.yaml.
+# Run with `make full`.
+services:
+  # alpine/ollama: small CPU build that runs on any Mac or laptop.
+  # On first start it downloads OLLAMA_MODEL into the volume; healthy once the model is ready.
+  ollama:
+    image: alpine/ollama:latest
+    environment:
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:3b}
+      OLLAMA_KEEP_ALIVE: 30m
+    entrypoint: ["/bin/sh", "-c", "ollama serve & until ollama list >/dev/null 2>&1; do sleep 1; done; ollama pull \"$$OLLAMA_MODEL\" && wait"]
+    ports:
+      - "127.0.0.1:11434:11434"
+    volumes:
+      - ollama:/root/.ollama
+    healthcheck:
+      test: ["CMD-SHELL", "ollama show \"$$OLLAMA_MODEL\" >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 120
+    restart: unless-stopped
+
+  # local AWS emulator: add an account with endpoint http://floci:4566 and keys test / test
+  floci:
+    image: floci/floci:latest
+    command: ["/app/application", "-Dquarkus.http.host=0.0.0.0", "-Dfloci.security.allow-unsafe-network-exposure=true"]
+    ports:
+      - "127.0.0.1:4566:4566"
+      - "127.0.0.1:4510-4559:4510-4559"
+    volumes:
+      - floci-data:/app/data
+      # Floci starts EC2/ECR/RDS containers on the host Docker
+      - /var/run/docker.sock:/var/run/docker.sock
+    restart: unless-stopped
+
+  server:
+    environment:
+      LLM_PROVIDER: ollama
+      OLLAMA_URL: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:3b}
+    depends_on:
+      ollama:
+        condition: service_healthy
+
+volumes:
+  ollama:
+  floci-data:
