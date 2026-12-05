@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { ServiceId } from '../../permissions/catalog.js';
-import { awsRead } from '../helpers.js';
-import { getPath } from '../path.js';
+import { awsRead } from '../lib/helpers.js';
+import { getPath } from '../lib/path.js';
 import type { ViewAction } from '../types.js';
 
 type ListSpec = {
@@ -14,7 +14,8 @@ type ListSpec = {
   row: (item: any) => Record<string, unknown>;
 };
 
-const lastSegment = (value: string) => value.split(/[:/]/).filter(Boolean).pop() ?? value;
+const lastSegment = (value: string) =>
+  value.split(/[:/]/).filter(Boolean).pop() ?? value;
 
 const specs: ListSpec[] = [
   {
@@ -24,7 +25,11 @@ const specs: ListSpec[] = [
     args: ['ecr', 'describe-repositories'],
     itemsPath: 'repositories',
     iamActions: ['ecr:DescribeRepositories'],
-    row: (r) => ({ name: r.repositoryName, uri: r.repositoryUri, created: r.createdAt }),
+    row: (r) => ({
+      name: r.repositoryName,
+      uri: r.repositoryUri,
+      created: r.createdAt,
+    }),
   },
   {
     service: 'rds',
@@ -57,7 +62,12 @@ const specs: ListSpec[] = [
     args: ['cloudfront', 'list-distributions'],
     itemsPath: 'DistributionList.Items',
     iamActions: ['cloudfront:ListDistributions'],
-    row: (d) => ({ id: d.Id, domain: d.DomainName, status: d.Status, enabled: d.Enabled }),
+    row: (d) => ({
+      id: d.Id,
+      domain: d.DomainName,
+      status: d.Status,
+      enabled: d.Enabled,
+    }),
   },
   {
     service: 'iam',
@@ -93,7 +103,11 @@ const specs: ListSpec[] = [
     args: ['logs', 'describe-log-groups'],
     itemsPath: 'logGroups',
     iamActions: ['logs:DescribeLogGroups'],
-    row: (g) => ({ name: g.logGroupName, retentionDays: g.retentionInDays ?? 'never expires', storedBytes: g.storedBytes ?? 0 }),
+    row: (g) => ({
+      name: g.logGroupName,
+      retentionDays: g.retentionInDays ?? 'never expires',
+      storedBytes: g.storedBytes ?? 0,
+    }),
   },
   {
     service: 'route53',
@@ -102,7 +116,12 @@ const specs: ListSpec[] = [
     args: ['route53', 'list-hosted-zones'],
     itemsPath: 'HostedZones',
     iamActions: ['route53:ListHostedZones'],
-    row: (z) => ({ name: z.Name, id: lastSegment(z.Id), records: z.ResourceRecordSetCount, private: z.Config?.PrivateZone ?? false }),
+    row: (z) => ({
+      name: z.Name,
+      id: lastSegment(z.Id),
+      records: z.ResourceRecordSetCount,
+      private: z.Config?.PrivateZone ?? false,
+    }),
   },
   {
     service: 'apigateway',
@@ -120,7 +139,56 @@ const specs: ListSpec[] = [
     args: ['secretsmanager', 'list-secrets'],
     itemsPath: 'SecretList',
     iamActions: ['secretsmanager:ListSecrets'],
-    row: (s) => ({ name: s.Name, arn: s.ARN, changed: s.LastChangedDate ?? '' }),
+    row: (s) => ({
+      name: s.Name,
+      arn: s.ARN,
+      changed: s.LastChangedDate ?? '',
+    }),
+  },
+  {
+    service: 'athena',
+    id: 'athena_list_work_groups',
+    description: 'List Athena workgroups.',
+    args: ['athena', 'list-work-groups'],
+    itemsPath: 'WorkGroups',
+    iamActions: ['athena:ListWorkGroups'],
+    row: (w) => ({
+      name: w.Name,
+      state: w.State,
+      created: w.CreationTime ?? '',
+    }),
+  },
+  {
+    service: 'kinesis',
+    id: 'kinesis_list_streams',
+    description: 'List Kinesis data streams.',
+    args: ['kinesis', 'list-streams'],
+    itemsPath: 'StreamNames',
+    iamActions: ['kinesis:ListStreams'],
+    row: (name) => ({ name }),
+  },
+  {
+    service: 'events',
+    id: 'events_list_event_buses',
+    description: 'List EventBridge event buses.',
+    args: ['events', 'list-event-buses'],
+    itemsPath: 'EventBuses',
+    iamActions: ['events:ListEventBuses'],
+    row: (b) => ({ name: b.Name, arn: b.Arn }),
+  },
+  {
+    service: 'ssm',
+    id: 'ssm_list_parameters',
+    description:
+      'List SSM Parameter Store parameters (names only, never values).',
+    args: ['ssm', 'describe-parameters'],
+    itemsPath: 'Parameters',
+    iamActions: ['ssm:DescribeParameters'],
+    row: (p) => ({
+      name: p.Name,
+      type: p.Type,
+      modified: p.LastModifiedDate ?? '',
+    }),
   },
 ];
 

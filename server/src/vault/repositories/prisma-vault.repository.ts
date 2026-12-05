@@ -1,5 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
-import type { VaultFile } from '../vault-crypto.js';
+import type { VaultFile } from '../lib/vault-crypto.js';
 import { VaultRepository } from './vault.repository.js';
 
 export class PrismaVaultRepository extends VaultRepository {

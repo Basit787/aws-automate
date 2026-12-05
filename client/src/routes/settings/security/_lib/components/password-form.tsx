@@ -1,62 +1,44 @@
-import { AppCard } from "@/components/common/app-card";
-import { useAppForm } from "@/components/form/app-form";
+import { AppCard } from '@/components/common/app-card';
+import { type DynamicField, DynamicForm } from '@/components/form/dynamic-form';
 
-import { useChangePassword } from "../api/hook";
+import { useChangePassword } from '../api/hook';
+
+const fields: DynamicField[] = [
+  {
+    name: 'oldPassword',
+    label: 'Current password',
+    type: 'password',
+    autoComplete: 'current-password',
+  },
+  {
+    name: 'newPassword',
+    label: 'New password',
+    type: 'password',
+    autoComplete: 'new-password',
+    validate: (value) =>
+      String(value).length < 8 ? 'At least 8 characters' : undefined,
+  },
+];
 
 export const PasswordForm = () => {
-	const { mutate: changePassword, isPending: isChanging } = useChangePassword();
+  const { mutate: changePassword, isPending: isChanging } = useChangePassword();
 
-	const form = useAppForm({
-		defaultValues: { oldPassword: "", newPassword: "" },
-		onSubmit: ({ value, formApi }) => {
-			changePassword(value, {
-				onSuccess: () => {
-					formApi.reset();
-				},
-			});
-		},
-	});
-
-	return (
-		<AppCard title="Master password">
-			<form
-				className="space-y-3"
-				onSubmit={(e) => {
-					e.preventDefault();
-					form.handleSubmit();
-				}}
-			>
-				<form.AppField
-					name="oldPassword"
-					validators={{
-						onChange: ({ value }) => (value ? undefined : "Required"),
-					}}
-				>
-					{(field) => (
-						<field.PasswordField
-							label="Current password"
-							autoComplete="current-password"
-						/>
-					)}
-				</form.AppField>
-				<form.AppField
-					name="newPassword"
-					validators={{
-						onChange: ({ value }) =>
-							value.length < 8 ? "At least 8 characters" : undefined,
-					}}
-				>
-					{(field) => (
-						<field.PasswordField
-							label="New password"
-							autoComplete="new-password"
-						/>
-					)}
-				</form.AppField>
-				<form.AppForm>
-					<form.SubmitButton label="Change password" loading={isChanging} />
-				</form.AppForm>
-			</form>
-		</AppCard>
-	);
+  return (
+    <AppCard title="Master password">
+      <DynamicForm
+        fields={fields}
+        submitLabel="Change password"
+        isSubmitting={isChanging}
+        onSubmit={(values, reset) => {
+          changePassword(
+            {
+              oldPassword: String(values.oldPassword),
+              newPassword: String(values.newPassword),
+            },
+            { onSuccess: reset },
+          );
+        }}
+      />
+    </AppCard>
+  );
 };

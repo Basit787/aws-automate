@@ -1,6 +1,7 @@
 import { Controller, HttpCode, Param, Post, Res } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
+import { toHttpException } from '../common/http/to-http-exception.js';
 import { openSse } from '../common/sse/sse.js';
 import { ActionsService } from './actions.service.js';
 import { toBundleDto } from './parsers/api.parser.js';
@@ -24,10 +25,16 @@ export class PlansController {
     const sse = openSse(res);
     try {
       for (const [index, item] of bundle.items.entries()) {
-        const result = await this.actions.execute(item.plan, (e) => sse.send('step', { index, ...e }));
+        const result = await this.actions.execute(item.plan, (e) =>
+          sse.send('step', { index, ...e }),
+        );
         if (result.status === 'needs_approval') {
           const next = this.plans.create([{ plan: result.plan }]);
-          sse.send('plan', { reason: 'Something changed since you approved; please review again.', bundle: toBundleDto(next) });
+          sse.send('plan', {
+            reason:
+              'Something changed since you approved; please review again.',
+            bundle: toBundleDto(next),
+          });
           break;
         }
         sse.send('result', {
@@ -41,7 +48,10 @@ export class PlansController {
         }
       }
     } catch (error) {
-      sse.send('error', { error: error instanceof Error ? error.message : 'Could not run the plan' });
+      sse.send('error', {
+        error:
+          error instanceof Error ? error.message : 'Could not run the plan',
+      });
     } finally {
       sse.send('done', {});
       sse.end();
@@ -51,9 +61,13 @@ export class PlansController {
   @Post(':id/reject')
   @HttpCode(200)
   reject(@Param('id') id: string): { ok: boolean } {
-    for (const item of this.plans.take(id)?.items ?? []) {
-      item.plan.cleanup?.().catch(() => undefined);
+    try {
+      for (const item of this.plans.take(id)?.items ?? []) {
+        item.plan.cleanup?.().catch(() => undefined);
+      }
+      return { ok: true };
+    } catch (error) {
+      throw toHttpException(error, 'Could not reject the plan');
     }
-    return { ok: true };
   }
 }

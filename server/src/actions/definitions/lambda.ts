@@ -3,21 +3,54 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { zipSync, strToU8 } from 'fflate';
 import { z } from 'zod';
-import { awsRead, awsTry, isNotFound, shortHash, write } from '../helpers.js';
-import { type Action, ActionError, type ActionCtx, type Step } from '../types.js';
+import {
+  awsRead,
+  awsTry,
+  isNotFound,
+  shortHash,
+  write,
+} from '../lib/helpers.js';
+import {
+  type Action,
+  ActionError,
+  type ActionCtx,
+  type Step,
+} from '../types.js';
 
-const name = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, 'letters, digits, _ - only');
-const RUNTIMES = ['nodejs22.x', 'nodejs20.x', 'python3.13', 'python3.12', 'python3.11'] as const;
+const name = z
+  .string()
+  .regex(/^[A-Za-z0-9_-]{1,64}$/, 'letters, digits, _ - only');
+const RUNTIMES = [
+  'nodejs22.x',
+  'nodejs20.x',
+  'python3.13',
+  'python3.12',
+  'python3.11',
+] as const;
 const ROLE_NAME = 'aa-lambda-basic';
 const TRUST = JSON.stringify({
   Version: '2012-10-17',
-  Statement: [{ Effect: 'Allow', Principal: { Service: 'lambda.amazonaws.com' }, Action: 'sts:AssumeRole' }],
+  Statement: [
+    {
+      Effect: 'Allow',
+      Principal: { Service: 'lambda.amazonaws.com' },
+      Action: 'sts:AssumeRole',
+    },
+  ],
 });
 
 export const codeSchema = z.union([
   z.object({
     files: z
-      .array(z.object({ path: z.string().regex(/^[\w./-]+$/).refine((p) => !p.includes('..')), content: z.string() }))
+      .array(
+        z.object({
+          path: z
+            .string()
+            .regex(/^[\w./-]+$/)
+            .refine((p) => !p.includes('..')),
+          content: z.string(),
+        }),
+      )
       .min(1),
   }),
   z.object({ zipBase64: z.string().min(1) }),
@@ -25,7 +58,8 @@ export const codeSchema = z.union([
 export type CodeInput = z.infer<typeof codeSchema>;
 
 export function buildZip(code: CodeInput): Uint8Array {
-  if ('zipBase64' in code) return new Uint8Array(Buffer.from(code.zipBase64, 'base64'));
+  if ('zipBase64' in code)
+    return new Uint8Array(Buffer.from(code.zipBase64, 'base64'));
   const entries: Record<string, Uint8Array> = {};
   // fixed mtime so the same files give the same bytes (and the same path)
   for (const f of code.files) entries[f.path] = strToU8(f.content);
@@ -33,17 +67,27 @@ export function buildZip(code: CodeInput): Uint8Array {
 }
 
 /** Writes the zip to a content-addressed temp path so re-prepare yields the same command. */
-async function stageZip(code: CodeInput): Promise<{ file: string; cleanup: () => Promise<void> }> {
+async function stageZip(
+  code: CodeInput,
+): Promise<{ file: string; cleanup: () => Promise<void> }> {
   const bytes = buildZip(code);
   const dir = path.join(tmpdir(), 'aa-lambda');
   await mkdir(dir, { recursive: true });
-  const file = path.join(dir, `${shortHash(Buffer.from(bytes).toString('base64'))}.zip`);
+  const file = path.join(
+    dir,
+    `${shortHash(Buffer.from(bytes).toString('base64'))}.zip`,
+  );
   await writeFile(file, bytes);
   return { file, cleanup: () => rm(file, { force: true }) };
 }
 
 async function functionExists(ctx: ActionCtx, fn: string): Promise<boolean> {
-  const res = await awsTry(ctx, ['lambda', 'get-function', '--function-name', fn]);
+  const res = await awsTry(ctx, [
+    'lambda',
+    'get-function',
+    '--function-name',
+    fn,
+  ]);
   if (res.exitCode === 0) return true;
   if (isNotFound(res)) return false;
   throw new ActionError(`Checking function ${fn} failed: ${res.stderr.trim()}`);
@@ -61,7 +105,12 @@ export const lambdaActions: Action[] = [
     iamActions: ['lambda:ListFunctions'],
     async read(_input, ctx) {
       const out = await awsRead<{
-        Functions?: { FunctionName: string; Runtime: string; MemorySize: number; LastModified: string }[];
+        Functions?: {
+          FunctionName: string;
+          Runtime: string;
+          MemorySize: number;
+          LastModified: string;
+        }[];
       }>(ctx, ['lambda', 'list-functions']);
       return (out.Functions ?? []).map((f) => ({
         name: f.FunctionName,
@@ -81,29 +130,56 @@ export const lambdaActions: Action[] = [
     inputSchema: z.object({
       name,
       runtime: z.enum(RUNTIMES),
-      handler: z.string().min(1).describe('e.g. index.handler or app.lambda_handler'),
+      handler: z
+        .string()
+        .min(1)
+        .describe('e.g. index.handler or app.lambda_handler'),
       code: codeSchema,
       roleArn: z.string().startsWith('arn:aws:iam::').optional(),
       memory: z.number().int().min(128).max(10240).default(128),
       timeout: z.number().int().min(1).max(900).default(10),
     }),
-    iamActions: ['lambda:CreateFunction', 'iam:PassRole', 'iam:GetRole', 'iam:CreateRole', 'iam:AttachRolePolicy'],
+    iamActions: [
+      'lambda:CreateFunction',
+      'iam:PassRole',
+      'iam:GetRole',
+      'iam:CreateRole',
+      'iam:AttachRolePolicy',
+    ],
     async prepare(input, ctx) {
-      if (await functionExists(ctx, input.name)) throw new ActionError(`Function ${input.name} already exists.`);
+      if (await functionExists(ctx, input.name))
+        throw new ActionError(`Function ${input.name} already exists.`);
       const facts: string[] = [];
       const steps: Step[] = [];
       let roleRef = input.roleArn;
       if (!roleRef) {
-        const role = await awsTry(ctx, ['iam', 'get-role', '--role-name', ROLE_NAME]);
+        const role = await awsTry(ctx, [
+          'iam',
+          'get-role',
+          '--role-name',
+          ROLE_NAME,
+        ]);
         if (role.exitCode === 0) {
           roleRef = (role.json as { Role: { Arn: string } }).Role.Arn;
           facts.push(`Using existing role ${ROLE_NAME}`);
         } else if (isNotFound(role)) {
           facts.push(`Role ${ROLE_NAME} does not exist; it will be created`);
           steps.push(
-            write('role-create', `Create IAM role ${ROLE_NAME}`, ['iam', 'create-role', '--role-name', ROLE_NAME, '--assume-role-policy-document', TRUST], {
-              capture: { arn: 'Role.Arn' },
-            }),
+            write(
+              'role-create',
+              `Create IAM role ${ROLE_NAME}`,
+              [
+                'iam',
+                'create-role',
+                '--role-name',
+                ROLE_NAME,
+                '--assume-role-policy-document',
+                TRUST,
+              ],
+              {
+                capture: { arn: 'Role.Arn' },
+              },
+            ),
             write('role-attach', 'Attach AWSLambdaBasicExecutionRole', [
               'iam',
               'attach-role-policy',
@@ -115,7 +191,9 @@ export const lambdaActions: Action[] = [
           );
           roleRef = '{{role-create.arn}}';
         } else {
-          throw new ActionError(`Checking role ${ROLE_NAME} failed: ${role.stderr.trim()}`);
+          throw new ActionError(
+            `Checking role ${ROLE_NAME} failed: ${role.stderr.trim()}`,
+          );
         }
       }
       const zip = await stageZip(input.code);
@@ -165,7 +243,8 @@ export const lambdaActions: Action[] = [
     inputSchema: z.object({ name, code: codeSchema }),
     iamActions: ['lambda:UpdateFunctionCode'],
     async prepare(input, ctx) {
-      if (!(await functionExists(ctx, input.name))) throw new ActionError(`Function ${input.name} does not exist.`);
+      if (!(await functionExists(ctx, input.name)))
+        throw new ActionError(`Function ${input.name} does not exist.`);
       const zip = await stageZip(input.code);
       return {
         actionId: 'lambda_update_code',
@@ -174,7 +253,14 @@ export const lambdaActions: Action[] = [
         destructive: false,
         facts: [],
         steps: [
-          write('update', 'Upload new code', ['lambda', 'update-function-code', '--function-name', input.name, '--zip-file', `fileb://${zip.file}`]),
+          write('update', 'Upload new code', [
+            'lambda',
+            'update-function-code',
+            '--function-name',
+            input.name,
+            '--zip-file',
+            `fileb://${zip.file}`,
+          ]),
         ],
         cleanup: zip.cleanup,
       };
@@ -188,11 +274,19 @@ export const lambdaActions: Action[] = [
     description: 'Replace the environment variables of a Lambda function.',
     inputSchema: z.object({
       name,
-      env: z.array(z.object({ name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/), value: z.string() })).max(100),
+      env: z
+        .array(
+          z.object({
+            name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/),
+            value: z.string(),
+          }),
+        )
+        .max(100),
     }),
     iamActions: ['lambda:UpdateFunctionConfiguration'],
     async prepare(input, ctx) {
-      if (!(await functionExists(ctx, input.name))) throw new ActionError(`Function ${input.name} does not exist.`);
+      if (!(await functionExists(ctx, input.name)))
+        throw new ActionError(`Function ${input.name} does not exist.`);
       return {
         actionId: 'lambda_update_env',
         input,
@@ -206,7 +300,14 @@ export const lambdaActions: Action[] = [
             '--function-name',
             input.name,
             '--environment',
-            JSON.stringify({ Variables: Object.fromEntries(input.env.map((e: { name: string; value: string }) => [e.name, e.value])) }),
+            JSON.stringify({
+              Variables: Object.fromEntries(
+                input.env.map((e: { name: string; value: string }) => [
+                  e.name,
+                  e.value,
+                ]),
+              ),
+            }),
           ]),
         ],
       };
@@ -221,14 +322,22 @@ export const lambdaActions: Action[] = [
     inputSchema: z.object({ name }),
     iamActions: ['lambda:DeleteFunction'],
     async prepare(input, ctx) {
-      if (!(await functionExists(ctx, input.name))) throw new ActionError(`Function ${input.name} does not exist.`);
+      if (!(await functionExists(ctx, input.name)))
+        throw new ActionError(`Function ${input.name} does not exist.`);
       return {
         actionId: 'lambda_delete_function',
         input,
         title: `Delete function ${input.name}`,
         destructive: true,
         facts: [],
-        steps: [write('delete', `Delete ${input.name}`, ['lambda', 'delete-function', '--function-name', input.name])],
+        steps: [
+          write('delete', `Delete ${input.name}`, [
+            'lambda',
+            'delete-function',
+            '--function-name',
+            input.name,
+          ]),
+        ],
       };
     },
   },

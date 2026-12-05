@@ -1,4 +1,4 @@
-import type { VaultFile } from '../vault-crypto.js';
+import type { VaultFile } from '../lib/vault-crypto.js';
 
 export abstract class VaultRepository {
   abstract read(): Promise<VaultFile | null>;

@@ -16,7 +16,11 @@ export type ServiceId =
   | 'cloudwatch'
   | 'route53'
   | 'apigateway'
-  | 'secretsmanager';
+  | 'secretsmanager'
+  | 'athena'
+  | 'kinesis'
+  | 'events'
+  | 'ssm';
 
 export type CatalogEntry = {
   name: string;
@@ -42,7 +46,12 @@ export const CATALOG: Record<ServiceId, CatalogEntry> = {
     name: 'EC2',
     hasPage: true,
     levels: {
-      view: ['ec2:DescribeInstances', 'ec2:DescribeVpcs', 'ec2:DescribeSubnets', 'ssm:GetParameters'],
+      view: [
+        'ec2:DescribeInstances',
+        'ec2:DescribeVpcs',
+        'ec2:DescribeSubnets',
+        'ssm:GetParameters',
+      ],
       create: ['ec2:RunInstances', 'ec2:CreateTags'],
       edit: ['ec2:StartInstances', 'ec2:StopInstances', 'ec2:RebootInstances'],
       delete: ['ec2:TerminateInstances'],
@@ -72,7 +81,12 @@ export const CATALOG: Record<ServiceId, CatalogEntry> = {
         'ecs:ListTasks',
         'ecs:DescribeTasks',
       ],
-      create: ['ecs:CreateCluster', 'ecs:RegisterTaskDefinition', 'ecs:CreateService', 'iam:PassRole'],
+      create: [
+        'ecs:CreateCluster',
+        'ecs:RegisterTaskDefinition',
+        'ecs:CreateService',
+        'iam:PassRole',
+      ],
       edit: ['ecs:UpdateService'],
       delete: ['ecs:DeleteService', 'ecs:DeleteCluster'],
     },
@@ -206,6 +220,50 @@ export const CATALOG: Record<ServiceId, CatalogEntry> = {
     },
     probe: ['secretsmanager', 'list-secrets', '--max-results', '1'],
   },
+  athena: {
+    name: 'Athena',
+    hasPage: true,
+    levels: {
+      view: ['athena:ListWorkGroups'],
+      create: ['athena:CreateWorkGroup'],
+      edit: ['athena:UpdateWorkGroup'],
+      delete: ['athena:DeleteWorkGroup'],
+    },
+    probe: ['athena', 'list-work-groups', '--max-results', '1'],
+  },
+  kinesis: {
+    name: 'Kinesis',
+    hasPage: true,
+    levels: {
+      view: ['kinesis:ListStreams'],
+      create: ['kinesis:CreateStream'],
+      edit: ['kinesis:UpdateShardCount'],
+      delete: ['kinesis:DeleteStream'],
+    },
+    probe: ['kinesis', 'list-streams', '--max-items', '1'],
+  },
+  events: {
+    name: 'EventBridge',
+    hasPage: true,
+    levels: {
+      view: ['events:ListEventBuses'],
+      create: ['events:CreateEventBus'],
+      edit: ['events:PutRule'],
+      delete: ['events:DeleteEventBus'],
+    },
+    probe: ['events', 'list-event-buses', '--limit', '1'],
+  },
+  ssm: {
+    name: 'SSM Parameter Store',
+    hasPage: true,
+    levels: {
+      view: ['ssm:DescribeParameters'],
+      create: ['ssm:PutParameter'],
+      edit: ['ssm:PutParameter'],
+      delete: ['ssm:DeleteParameter'],
+    },
+    probe: ['ssm', 'describe-parameters', '--max-results', '1'],
+  },
 };
 
 export const SERVICE_IDS = Object.keys(CATALOG) as ServiceId[];
@@ -216,10 +274,31 @@ export const EXTRA_ACTIONS: string[] = [
   'ec2:AuthorizeSecurityGroupIngress',
   'ec2:DescribeNetworkInterfaces',
   'ec2:DescribeSecurityGroups',
+  'iam:ListUsers',
+  'iam:ListGroups',
+  'iam:CreateUser',
+  'iam:AttachUserPolicy',
+  'iam:AddUserToGroup',
+  'iam:DeleteUser',
+  'iam:DetachUserPolicy',
+  'iam:DeleteUserPolicy',
+  'iam:DeleteAccessKey',
+  'iam:RemoveUserFromGroup',
+  'iam:DeleteLoginProfile',
+  'iam:DetachRolePolicy',
+  'iam:DeleteRolePolicy',
+  'iam:RemoveRoleFromInstanceProfile',
+  'iam:CreateGroup',
+  'iam:AttachGroupPolicy',
+  'iam:DeleteGroup',
+  'iam:DetachGroupPolicy',
+  'iam:DeleteGroupPolicy',
+  's3:PutObject',
 ];
 
 export function allCatalogActions(): string[] {
   const set = new Set<string>(EXTRA_ACTIONS);
-  for (const s of SERVICE_IDS) for (const l of LEVELS) for (const a of CATALOG[s].levels[l]) set.add(a);
+  for (const s of SERVICE_IDS)
+    for (const l of LEVELS) for (const a of CATALOG[s].levels[l]) set.add(a);
   return [...set];
 }

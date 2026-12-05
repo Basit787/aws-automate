@@ -1,6 +1,6 @@
 import { appendFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import { scrub } from '../../aws/scrub.js';
+import { scrub } from '../../aws/lib/scrub.js';
 import { type AuditEntryInput, AuditRepository } from './audit.repository.js';
 
 export class FileAuditRepository extends AuditRepository {

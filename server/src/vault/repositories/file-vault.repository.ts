@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { mkdir, unlink } from 'node:fs/promises';
 import path from 'node:path';
-import { type VaultFile, readVaultFile, writeVaultFile } from '../vault-crypto.js';
+import { type VaultFile, readVaultFile, writeVaultFile } from '../lib/vault-crypto.js';
 import { VaultRepository } from './vault.repository.js';
 
 export class FileVaultRepository extends VaultRepository {

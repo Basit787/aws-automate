@@ -1,7 +1,10 @@
 import { Controller, Get, HttpCode, Post } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { toHttpException } from '../common/http/to-http-exception.js';
-import { type PermissionsResponseDto, toPermissionsDto } from './parsers/api.parser.js';
+import {
+  type PermissionsResponseDto,
+  toPermissionsDto,
+} from './parsers/api.parser.js';
 import { PermissionsService } from './permissions.service.js';
 
 @ApiTags('permissions')

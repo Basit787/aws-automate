@@ -1,10 +1,9 @@
 import { PlanStore } from '../actions/plan-store.js';
 import type { Plan } from '../actions/types.js';
 import { allCatalogActions } from '../permissions/catalog.js';
-import { derivePermissionMap } from '../permissions/derive.js';
+import { derivePermissionMap } from '../permissions/lib/derive.js';
 import { ANTHROPIC_MODEL, AnthropicLlmClient, toAnthropicMessages } from './llm/anthropic.client.js';
 import { LlmClient, type LlmRequest, type LlmTurn } from './llm/llm.types.js';
-import { toOllamaMessages } from './llm/ollama.client.js';
 import { ChatService } from './chat.service.js';
 import { MemoryConversationRepository } from './repositories/memory-conversation.repository.js';
 
@@ -191,12 +190,6 @@ describe('LLM adapters', () => {
     const out = toAnthropicMessages(messages) as any[];
     expect(out[1].content[1]).toMatchObject({ type: 'tool_use', id: 'c1' });
     expect(out[2].content[0]).toMatchObject({ type: 'tool_result', tool_use_id: 'c1' });
-  });
-
-  it('maps tool calls and results to Ollama messages', () => {
-    const out = toOllamaMessages('sys', messages);
-    expect(out.map((m) => m.role)).toEqual(['system', 'user', 'assistant', 'tool']);
-    expect(out[3]).toMatchObject({ tool_name: 's3_list_buckets', content: '[]' });
   });
 
   it('Anthropic client sends the right model settings with strict tools', async () => {

@@ -1,8 +1,10 @@
-import type { PermissionMap } from '../permissions/derive.js';
+import type { PermissionMap } from '../permissions/lib/derive.js';
+import { dataServiceActions } from './definitions/data-services.js';
 import { deployGithub } from './definitions/deploy-github.js';
 import { ec2Actions } from './definitions/ec2.js';
 import { ecsActions } from './definitions/ecs.js';
 import { fallbackAction } from './definitions/fallback.js';
+import { iamActions } from './definitions/iam.js';
 import { identityActions } from './definitions/identity.js';
 import { lambdaActions } from './definitions/lambda.js';
 import { s3Actions } from './definitions/s3.js';
@@ -16,6 +18,8 @@ export const ALL_ACTIONS: Action[] = [
   ...lambdaActions,
   ...ecsActions,
   deployGithub,
+  ...dataServiceActions,
+  ...iamActions,
   ...serviceListActions,
   fallbackAction,
 ];

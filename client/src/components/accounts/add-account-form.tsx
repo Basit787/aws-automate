@@ -1,109 +1,66 @@
-import { AppCard } from "@/components/common/app-card";
-import { useAppForm } from "@/components/form/app-form";
-import { REGIONS } from "@/lib/regions";
-import { useAddAccount } from "@/routes/_lib/api/accounts/hook";
+import { AppCard } from '@/components/common/app-card';
+import { type DynamicField, DynamicForm } from '@/components/form/dynamic-form';
+import { REGIONS } from '@/lib/regions';
+import { useAddAccount } from '@/routes/_lib/api/accounts/hook';
 
 type AddAccountFormProps = { title?: string; description?: string };
 
+const fields: DynamicField[] = [
+  { name: 'name', label: 'Account name', type: 'text', placeholder: 'staging' },
+  {
+    name: 'region',
+    label: 'Default region',
+    type: 'select',
+    options: REGIONS,
+    default: 'ap-south-1',
+  },
+  {
+    name: 'accessKeyId',
+    label: 'Access key ID',
+    type: 'text',
+    placeholder: 'AKIA…',
+  },
+  { name: 'secretAccessKey', label: 'Secret access key', type: 'password' },
+  {
+    name: 'endpointUrl',
+    label: 'Endpoint URL',
+    type: 'text',
+    hint: 'optional, for a local emulator like Floci or LocalStack',
+    placeholder: 'http://host.docker.internal:4566',
+    fullWidth: true,
+    validate: (value) =>
+      !value || /^https?:\/\//.test(String(value))
+        ? undefined
+        : 'Must start with http:// or https://',
+  },
+];
+
 export const AddAccountForm = ({
-	title = "Add an AWS account",
-	description = "Keys are checked with AWS, then encrypted with your password.",
+  title = 'Add an AWS account',
+  description = 'Keys are checked with AWS, then encrypted with your password.',
 }: AddAccountFormProps) => {
-	const { mutate: addAccount, isPending: isAdding } = useAddAccount();
+  const { mutate: addAccount, isPending: isAdding } = useAddAccount();
 
-	const form = useAppForm({
-		defaultValues: {
-			name: "",
-			accessKeyId: "",
-			secretAccessKey: "",
-			region: "ap-south-1",
-			endpointUrl: "",
-		},
-		onSubmit: ({ value, formApi }) => {
-			addAccount(
-				{
-					name: value.name.trim(),
-					accessKeyId: value.accessKeyId.trim(),
-					secretAccessKey: value.secretAccessKey.trim(),
-					region: value.region,
-					endpointUrl: value.endpointUrl.trim() || undefined,
-				},
-				{
-					onSuccess: () => {
-						formApi.reset();
-					},
-				},
-			);
-		},
-	});
-
-	return (
-		<AppCard title={title} description={description}>
-			<form
-				className="grid gap-3 sm:grid-cols-2"
-				onSubmit={(e) => {
-					e.preventDefault();
-					form.handleSubmit();
-				}}
-			>
-				<form.AppField
-					name="name"
-					validators={{
-						onChange: ({ value }) => (value.trim() ? undefined : "Required"),
-					}}
-				>
-					{(field) => (
-						<field.TextField label="Account name" placeholder="staging" />
-					)}
-				</form.AppField>
-				<form.AppField name="region">
-					{(field) => (
-						<field.SelectField label="Default region" options={REGIONS} />
-					)}
-				</form.AppField>
-				<form.AppField
-					name="accessKeyId"
-					validators={{
-						onChange: ({ value }) => (value.trim() ? undefined : "Required"),
-					}}
-				>
-					{(field) => (
-						<field.TextField label="Access key ID" placeholder="AKIA…" />
-					)}
-				</form.AppField>
-				<form.AppField
-					name="secretAccessKey"
-					validators={{
-						onChange: ({ value }) => (value.trim() ? undefined : "Required"),
-					}}
-				>
-					{(field) => <field.PasswordField label="Secret access key" />}
-				</form.AppField>
-				<div className="sm:col-span-2">
-					<form.AppField
-						name="endpointUrl"
-						validators={{
-							onChange: ({ value }) =>
-								!value || /^https?:\/\//.test(value)
-									? undefined
-									: "Must start with http:// or https://",
-						}}
-					>
-						{(field) => (
-							<field.TextField
-								label="Endpoint URL"
-								hint="optional, for a local emulator like Floci or LocalStack"
-								placeholder="http://host.docker.internal:4566"
-							/>
-						)}
-					</form.AppField>
-				</div>
-				<div className="sm:col-span-2">
-					<form.AppForm>
-						<form.SubmitButton label="Add account" loading={isAdding} />
-					</form.AppForm>
-				</div>
-			</form>
-		</AppCard>
-	);
+  return (
+    <AppCard title={title} description={description}>
+      <DynamicForm
+        fields={fields}
+        columns={2}
+        submitLabel="Add account"
+        isSubmitting={isAdding}
+        onSubmit={(values, reset) => {
+          addAccount(
+            {
+              name: String(values.name).trim(),
+              accessKeyId: String(values.accessKeyId).trim(),
+              secretAccessKey: String(values.secretAccessKey).trim(),
+              region: String(values.region),
+              endpointUrl: String(values.endpointUrl).trim() || undefined,
+            },
+            { onSuccess: reset },
+          );
+        }}
+      />
+    </AppCard>
+  );
 };

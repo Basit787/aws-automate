@@ -1,4 +1,4 @@
-import { formatCommand } from '../format.js';
+import { formatCommand } from '../lib/format.js';
 import type { Plan, PlanBundle } from '../types.js';
 
 export type PlanStepDto = { id: string; kind: 'read' | 'write'; summary: string; display: string };

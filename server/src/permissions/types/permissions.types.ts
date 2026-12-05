@@ -1,4 +1,4 @@
-import type { PermissionMap } from '../derive.js';
+import type { PermissionMap } from '../lib/derive.js';
 
 export type CatalogEntryView = {
   name: string;

@@ -1,15 +1,33 @@
 import { randomUUID } from 'node:crypto';
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { CliRunner } from '../aws/cli-runner.js';
 import type { Identity, Secrets } from '../aws/types.js';
 import { MIN_PASSWORD } from './dto/validation.js';
 import { VaultRepository } from './repositories/vault.repository.js';
-import type { AddAccountInput, StoredAccount, UpdateAccountInput, VaultContents, VaultEvent, VaultState } from './types/vault.types.js';
-import { DEFAULT_KDF, type KdfParams, decryptSecrets, encryptSecrets } from './vault-crypto.js';
+import type {
+  AddAccountInput,
+  StoredAccount,
+  UpdateAccountInput,
+  VaultContents,
+  VaultEvent,
+  VaultState,
+} from './types/vault.types.js';
+import {
+  DEFAULT_KDF,
+  type KdfParams,
+  decryptSecrets,
+  encryptSecrets,
+} from './lib/vault-crypto.js';
+import { toServiceError } from '../common/errors/to-service-error.js';
 
 export type { VaultState } from './types/vault.types.js';
 
-export const TEMP_KEY_MESSAGE = 'Temporary credentials are not supported. Use a permanent IAM user access key.';
+export const TEMP_KEY_MESSAGE =
+  'Temporary credentials are not supported. Use a permanent IAM user access key.';
 
 type Listener = (event: VaultEvent) => void | Promise<void>;
 
@@ -30,7 +48,15 @@ const migrate = (raw: unknown): VaultContents => {
   return {
     version: 2,
     activeAccountId: id,
-    accounts: [{ id, name: 'Default', accessKeyId: value.accessKeyId ?? '', secretAccessKey: value.secretAccessKey ?? '', region: value.region ?? 'us-east-1' }],
+    accounts: [
+      {
+        id,
+        name: 'Default',
+        accessKeyId: value.accessKeyId ?? '',
+        secretAccessKey: value.secretAccessKey ?? '',
+        region: value.region ?? 'us-east-1',
+      },
+    ],
   };
 };
 
@@ -108,7 +134,9 @@ export class VaultService {
   }
 
   identity(): Identity | null {
-    return this.contents?.activeAccountId ? (this.identities.get(this.contents.activeAccountId) ?? null) : null;
+    return this.contents?.activeAccountId
+      ? (this.identities.get(this.contents.activeAccountId) ?? null)
+      : null;
   }
 
   identityFor(accountId: string): Identity | null {
@@ -116,49 +144,101 @@ export class VaultService {
   }
 
   async validateKeys(secrets: Secrets): Promise<Identity> {
-    if (secrets.accessKeyId.startsWith('ASIA')) {
-      throw new BadRequestException({ error: TEMP_KEY_MESSAGE });
-    }
-    const res = await this.cli.run(
-      { bin: 'aws', args: ['sts', 'get-caller-identity', '--cli-connect-timeout', '5', '--cli-read-timeout', '10'], timeoutMs: 20_000 },
-      secrets,
-    );
-    if (res.exitCode !== 0) {
-      const target = secrets.endpointUrl ?? 'AWS';
-      if (res.timedOut || /Could not connect|Connect timeout|Read timeout|connection/i.test(res.stderr)) {
-        const hint = secrets.endpointUrl
-          ? ' From the Docker server use http://host.docker.internal:<port> (not localhost or a LAN IP); with `make dev` use http://localhost:<port>.'
-          : ' Check the server has internet access.';
-        throw new BadRequestException({ error: `Could not reach ${target} from the server.${hint}` });
+    try {
+      if (secrets.accessKeyId.startsWith('ASIA')) {
+        throw new BadRequestException({ error: TEMP_KEY_MESSAGE });
       }
-      throw new BadRequestException({ error: `AWS rejected these keys: ${res.stderr.trim() || 'unknown error'}` });
+      const res = await this.cli.run(
+        {
+          bin: 'aws',
+          args: [
+            'sts',
+            'get-caller-identity',
+            '--cli-connect-timeout',
+            '5',
+            '--cli-read-timeout',
+            '10',
+          ],
+          timeoutMs: 20_000,
+        },
+        secrets,
+      );
+      if (res.exitCode !== 0) {
+        const target = secrets.endpointUrl ?? 'AWS';
+        if (
+          res.timedOut ||
+          /Could not connect|Connect timeout|Read timeout|connection/i.test(
+            res.stderr,
+          )
+        ) {
+          const hint = secrets.endpointUrl
+            ? ' From the Docker server use http://host.docker.internal:<port> (not localhost or a LAN IP); with `make dev` use http://localhost:<port>.'
+            : ' Check the server has internet access.';
+          throw new BadRequestException({
+            error: `Could not reach ${target} from the server.${hint}`,
+          });
+        }
+        throw new BadRequestException({
+          error: `AWS rejected these keys: ${res.stderr.trim() || 'unknown error'}`,
+        });
+      }
+      const out = res.json as { Account: string; Arn: string };
+      return {
+        account: out.Account,
+        arn: out.Arn,
+        type: out.Arn.endsWith(':root') ? 'root' : 'user',
+      };
+    } catch (error) {
+      throw toServiceError(error, 'Could not validate keys');
     }
-    const out = res.json as { Account: string; Arn: string };
-    return { account: out.Account, arn: out.Arn, type: out.Arn.endsWith(':root') ? 'root' : 'user' };
   }
 
-  private async persist(contents: VaultContents, password: string): Promise<void> {
-    await this.repository.write(await encryptSecrets(contents, password, this.kdf));
+  private async persist(
+    contents: VaultContents,
+    password: string,
+  ): Promise<void> {
+    await this.repository.write(
+      await encryptSecrets(contents, password, this.kdf),
+    );
   }
 
-  private assertUniqueKey(accessKeyId: string, endpointUrl: string | undefined, exceptId?: string): void {
-    const same = (a: StoredAccount) => a.accessKeyId === accessKeyId && (a.endpointUrl ?? '') === (endpointUrl ?? '') && a.id !== exceptId;
+  private assertUniqueKey(
+    accessKeyId: string,
+    endpointUrl: string | undefined,
+    exceptId?: string,
+  ): void {
+    const same = (a: StoredAccount) =>
+      a.accessKeyId === accessKeyId &&
+      (a.endpointUrl ?? '') === (endpointUrl ?? '') &&
+      a.id !== exceptId;
     if (this.accounts().some(same)) {
-      throw new BadRequestException({ error: 'These keys are already saved as another account' });
+      throw new BadRequestException({
+        error: 'These keys are already saved as another account',
+      });
     }
   }
 
   async setup(password: string): Promise<void> {
-    if (this.state() !== 'setup') {
-      throw new BadRequestException({ error: 'Already set up' });
+    try {
+      if (this.state() !== 'setup') {
+        throw new BadRequestException({ error: 'Already set up' });
+      }
+      if (password.length < MIN_PASSWORD) {
+        throw new BadRequestException({
+          error: `Password must be at least ${MIN_PASSWORD} characters`,
+        });
+      }
+      const contents: VaultContents = {
+        version: 2,
+        accounts: [],
+        activeAccountId: '',
+      };
+      await this.persist(contents, password);
+      this.contents = contents;
+      this.passwordInMemory = password;
+    } catch (error) {
+      throw toServiceError(error, 'Could not setup');
     }
-    if (password.length < MIN_PASSWORD) {
-      throw new BadRequestException({ error: `Password must be at least ${MIN_PASSWORD} characters` });
-    }
-    const contents: VaultContents = { version: 2, accounts: [], activeAccountId: '' };
-    await this.persist(contents, password);
-    this.contents = contents;
-    this.passwordInMemory = password;
   }
 
   hasAccounts(): boolean {
@@ -166,28 +246,38 @@ export class VaultService {
   }
 
   async unlock(password: string): Promise<boolean> {
-    const file = await this.repository.read();
-    if (!file) {
-      throw new BadRequestException({ error: 'No vault; run setup first' });
-    }
-    let contents: VaultContents;
     try {
-      contents = migrate(await decryptSecrets(file, password));
-    } catch {
-      return false;
+      const file = await this.repository.read();
+      if (!file) {
+        throw new BadRequestException({ error: 'No vault; run setup first' });
+      }
+      let contents: VaultContents;
+      try {
+        contents = migrate(await decryptSecrets(file, password));
+      } catch {
+        return false;
+      }
+      this.contents = contents;
+      this.passwordInMemory = password;
+      this.identities.clear();
+      await Promise.all(
+        contents.accounts.map(async (a) => {
+          this.identities.set(
+            a.id,
+            await this.validateKeys(toSecrets(a)).catch(() => null),
+          );
+        }),
+      );
+      if (contents.activeAccountId) {
+        await this.notify({
+          type: 'unlock',
+          accountId: contents.activeAccountId,
+        });
+      }
+      return true;
+    } catch (error) {
+      throw toServiceError(error, 'Could not unlock');
     }
-    this.contents = contents;
-    this.passwordInMemory = password;
-    this.identities.clear();
-    await Promise.all(
-      contents.accounts.map(async (a) => {
-        this.identities.set(a.id, await this.validateKeys(toSecrets(a)).catch(() => null));
-      }),
-    );
-    if (contents.activeAccountId) {
-      await this.notify({ type: 'unlock', accountId: contents.activeAccountId });
-    }
-    return true;
   }
 
   lock(): void {
@@ -196,99 +286,162 @@ export class VaultService {
     this.identities.clear();
   }
 
-  async addAccount(input: AddAccountInput): Promise<{ account: StoredAccount; identity: Identity }> {
-    const contents = this.unlocked();
-    if (!input.accessKeyId || !input.secretAccessKey) {
-      throw new BadRequestException({ error: 'Access key ID and secret are required' });
+  async addAccount(
+    input: AddAccountInput,
+  ): Promise<{ account: StoredAccount; identity: Identity }> {
+    try {
+      const contents = this.unlocked();
+      if (!input.accessKeyId || !input.secretAccessKey) {
+        throw new BadRequestException({
+          error: 'Access key ID and secret are required',
+        });
+      }
+      this.assertUniqueKey(input.accessKeyId, input.endpointUrl);
+      const account: StoredAccount = { id: randomUUID(), ...input };
+      const identity = await this.validateKeys(toSecrets(account));
+      const isFirst = contents.accounts.length === 0;
+      const next = {
+        ...contents,
+        accounts: [...contents.accounts, account],
+        activeAccountId: isFirst ? account.id : contents.activeAccountId,
+      };
+      await this.persist(next, this.passwordInMemory!);
+      this.contents = next;
+      this.identities.set(account.id, identity);
+      if (isFirst) {
+        await this.notify({ type: 'activate', accountId: account.id });
+      }
+      return { account, identity };
+    } catch (error) {
+      throw toServiceError(error, 'Could not add account');
     }
-    this.assertUniqueKey(input.accessKeyId, input.endpointUrl);
-    const account: StoredAccount = { id: randomUUID(), ...input };
-    const identity = await this.validateKeys(toSecrets(account));
-    const isFirst = contents.accounts.length === 0;
-    const next = { ...contents, accounts: [...contents.accounts, account], activeAccountId: isFirst ? account.id : contents.activeAccountId };
-    await this.persist(next, this.passwordInMemory!);
-    this.contents = next;
-    this.identities.set(account.id, identity);
-    if (isFirst) {
-      await this.notify({ type: 'activate', accountId: account.id });
-    }
-    return { account, identity };
   }
 
   async updateAccount(id: string, input: UpdateAccountInput): Promise<void> {
-    const contents = this.unlocked();
-    const current = this.account(id);
-    const updated: StoredAccount = {
-      ...current,
-      ...(input.name ? { name: input.name } : {}),
-      ...(input.region ? { region: input.region } : {}),
-      ...(input.endpointUrl !== undefined ? { endpointUrl: input.endpointUrl || undefined } : {}),
-    };
-    const next = { ...contents, accounts: contents.accounts.map((a) => (a.id === id ? updated : a)) };
-    await this.persist(next, this.passwordInMemory!);
-    this.contents = next;
-    if ((input.region && input.region !== current.region) || (input.endpointUrl !== undefined && (input.endpointUrl || undefined) !== current.endpointUrl)) {
-      await this.notify({ type: 'region', accountId: id });
+    try {
+      const contents = this.unlocked();
+      const current = this.account(id);
+      const updated: StoredAccount = {
+        ...current,
+        ...(input.name ? { name: input.name } : {}),
+        ...(input.region ? { region: input.region } : {}),
+        ...(input.endpointUrl !== undefined
+          ? { endpointUrl: input.endpointUrl || undefined }
+          : {}),
+      };
+      const next = {
+        ...contents,
+        accounts: contents.accounts.map((a) => (a.id === id ? updated : a)),
+      };
+      await this.persist(next, this.passwordInMemory!);
+      this.contents = next;
+      if (
+        (input.region && input.region !== current.region) ||
+        (input.endpointUrl !== undefined &&
+          (input.endpointUrl || undefined) !== current.endpointUrl)
+      ) {
+        await this.notify({ type: 'region', accountId: id });
+      }
+    } catch (error) {
+      throw toServiceError(error, 'Could not update account');
     }
   }
 
-  async replaceKeys(id: string, accessKeyId: string, secretAccessKey: string): Promise<Identity> {
-    const contents = this.unlocked();
-    const current = this.account(id);
-    this.assertUniqueKey(accessKeyId, current.endpointUrl, id);
-    const updated = { ...current, accessKeyId, secretAccessKey };
-    const identity = await this.validateKeys(toSecrets(updated));
-    const next = { ...contents, accounts: contents.accounts.map((a) => (a.id === id ? updated : a)) };
-    await this.persist(next, this.passwordInMemory!);
-    this.contents = next;
-    this.identities.set(id, identity);
-    await this.notify({ type: 'keys', accountId: id });
-    return identity;
+  async replaceKeys(
+    id: string,
+    accessKeyId: string,
+    secretAccessKey: string,
+  ): Promise<Identity> {
+    try {
+      const contents = this.unlocked();
+      const current = this.account(id);
+      this.assertUniqueKey(accessKeyId, current.endpointUrl, id);
+      const updated = { ...current, accessKeyId, secretAccessKey };
+      const identity = await this.validateKeys(toSecrets(updated));
+      const next = {
+        ...contents,
+        accounts: contents.accounts.map((a) => (a.id === id ? updated : a)),
+      };
+      await this.persist(next, this.passwordInMemory!);
+      this.contents = next;
+      this.identities.set(id, identity);
+      await this.notify({ type: 'keys', accountId: id });
+      return identity;
+    } catch (error) {
+      throw toServiceError(error, 'Could not replace keys');
+    }
   }
 
   async removeAccount(id: string): Promise<void> {
-    const contents = this.unlocked();
-    this.account(id);
-    if (contents.accounts.length === 1) {
-      throw new BadRequestException({ error: 'Keep at least one account. Use "Delete stored keys" to remove everything.' });
-    }
-    const accounts = contents.accounts.filter((a) => a.id !== id);
-    const activeAccountId = contents.activeAccountId === id ? accounts[0].id : contents.activeAccountId;
-    const next = { ...contents, accounts, activeAccountId };
-    await this.persist(next, this.passwordInMemory!);
-    this.contents = next;
-    this.identities.delete(id);
-    await this.notify({ type: 'remove', accountId: id });
-    if (activeAccountId !== contents.activeAccountId) {
-      await this.notify({ type: 'activate', accountId: activeAccountId });
+    try {
+      const contents = this.unlocked();
+      this.account(id);
+      if (contents.accounts.length === 1) {
+        throw new BadRequestException({
+          error:
+            'Keep at least one account. Use "Delete stored keys" to remove everything.',
+        });
+      }
+      const accounts = contents.accounts.filter((a) => a.id !== id);
+      const activeAccountId =
+        contents.activeAccountId === id
+          ? accounts[0].id
+          : contents.activeAccountId;
+      const next = { ...contents, accounts, activeAccountId };
+      await this.persist(next, this.passwordInMemory!);
+      this.contents = next;
+      this.identities.delete(id);
+      await this.notify({ type: 'remove', accountId: id });
+      if (activeAccountId !== contents.activeAccountId) {
+        await this.notify({ type: 'activate', accountId: activeAccountId });
+      }
+    } catch (error) {
+      throw toServiceError(error, 'Could not remove account');
     }
   }
 
   async activate(id: string): Promise<void> {
-    const contents = this.unlocked();
-    this.account(id);
-    if (contents.activeAccountId === id) {
-      return;
+    try {
+      const contents = this.unlocked();
+      this.account(id);
+      if (contents.activeAccountId === id) {
+        return;
+      }
+      const next = { ...contents, activeAccountId: id };
+      await this.persist(next, this.passwordInMemory!);
+      this.contents = next;
+      await this.notify({ type: 'activate', accountId: id });
+    } catch (error) {
+      throw toServiceError(error, 'Could not activate');
     }
-    const next = { ...contents, activeAccountId: id };
-    await this.persist(next, this.passwordInMemory!);
-    this.contents = next;
-    await this.notify({ type: 'activate', accountId: id });
   }
 
-  async changePassword(oldPassword: string, newPassword: string): Promise<void> {
-    if (oldPassword !== this.passwordInMemory) {
-      throw new BadRequestException({ error: 'Current password is wrong' });
+  async changePassword(
+    oldPassword: string,
+    newPassword: string,
+  ): Promise<void> {
+    try {
+      if (oldPassword !== this.passwordInMemory) {
+        throw new BadRequestException({ error: 'Current password is wrong' });
+      }
+      if (newPassword.length < MIN_PASSWORD) {
+        throw new BadRequestException({
+          error: `Master password must be at least ${MIN_PASSWORD} characters`,
+        });
+      }
+      await this.persist(this.unlocked(), newPassword);
+      this.passwordInMemory = newPassword;
+    } catch (error) {
+      throw toServiceError(error, 'Could not change password');
     }
-    if (newPassword.length < MIN_PASSWORD) {
-      throw new BadRequestException({ error: `Master password must be at least ${MIN_PASSWORD} characters` });
-    }
-    await this.persist(this.unlocked(), newPassword);
-    this.passwordInMemory = newPassword;
   }
 
   async destroy(): Promise<void> {
-    this.lock();
-    await this.repository.remove();
+    try {
+      this.lock();
+      await this.repository.remove();
+    } catch (error) {
+      throw toServiceError(error, 'Could not destroy');
+    }
   }
 }

@@ -1,6 +1,6 @@
 import type { StepAuditInput } from './repositories/audit.repository.js';
-import { resolveRefs, writeSignature } from './format.js';
-import { getPath } from './path.js';
+import { resolveRefs, writeSignature } from './lib/format.js';
+import { getPath } from './lib/path.js';
 import type { ActionCtx, ExecResult, Plan, StepEvent, WriteAction } from './types.js';
 
 const MAX_EVENT_OUTPUT = 4000;

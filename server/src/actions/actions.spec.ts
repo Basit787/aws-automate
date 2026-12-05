@@ -1,5 +1,5 @@
 import type { CliResult, Command } from '../aws/types.js';
-import { derivePermissionMap } from '../permissions/derive.js';
+import { derivePermissionMap } from '../permissions/lib/derive.js';
 import { allCatalogActions } from '../permissions/catalog.js';
 import { BUILD_TIMEOUT_MS, WAIT_TIMEOUT_MS, deployGithub, serviceNameFrom } from './definitions/deploy-github.js';
 import { ec2Actions } from './definitions/ec2.js';

@@ -3,7 +3,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Injectable } from '@nestjs/common';
-import { scrub } from './scrub.js';
+import { scrub } from './lib/scrub.js';
 import type { CliResult, Command, Secrets } from './types.js';
 
 type ExecCallback = (

@@ -1,5 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
-import { scrub } from '../../aws/scrub.js';
+import { scrub } from '../../aws/lib/scrub.js';
 import { type AuditEntryInput, AuditRepository } from './audit.repository.js';
 
 export class PrismaAuditRepository extends AuditRepository {

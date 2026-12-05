@@ -1,7 +1,7 @@
 import { homedir } from 'node:os';
 import { FileAuditRepository } from '../actions/repositories/file-audit.repository.js';
 import { CliRunner, type ExecFileImpl } from './cli-runner.js';
-import { scrub } from './scrub.js';
+import { scrub } from './lib/scrub.js';
 
 const secrets = { accessKeyId: 'AKIAABCDEFGHIJKLMNOP', secretAccessKey: 'abc/def+ghi1234567890SECRET', region: 'eu-west-1' };
 

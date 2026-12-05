@@ -1,20 +1,20 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute } from '@tanstack/react-router';
 
-import { AddAccountForm } from "@/components/accounts/add-account-form";
-import { PageHeader } from "@/components/common/page-header";
+import { AddAccountForm } from '@/components/accounts/add-account-form';
+import { PageHeader } from '@/components/common/page-header';
 
-export const Route = createFileRoute("/settings/accounts/new/")({
-	component: NewAccountPage,
+export const Route = createFileRoute('/settings/accounts/new/')({
+  component: NewAccountPage,
 });
 
 function NewAccountPage() {
-	return (
-		<div className="mx-auto max-w-3xl space-y-5">
-			<PageHeader
-				title="Add an AWS account"
-				description="Real AWS keys, or a local emulator such as Floci with an endpoint URL."
-			/>
-			<AddAccountForm />
-		</div>
-	);
+  return (
+    <div className="mx-auto max-w-3xl space-y-5">
+      <PageHeader
+        title="Add an AWS account"
+        description="Real AWS keys, or a local emulator such as Floci with an endpoint URL."
+      />
+      <AddAccountForm />
+    </div>
+  );
 }

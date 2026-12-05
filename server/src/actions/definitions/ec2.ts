@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { awsRead, defaultVpcId, tagName, write } from '../helpers.js';
+import { awsRead, defaultVpcId, tagName, write } from '../lib/helpers.js';
 import { type Action, ActionError, type WriteAction } from '../types.js';
 
 const ids = z.array(z.string().regex(/^i-[0-9a-f]{8,17}$/, 'not an instance id')).min(1).max(20);

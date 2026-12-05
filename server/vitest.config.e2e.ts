@@ -6,5 +6,6 @@ export default defineConfig({
     globals: true,
     root: './',
     include: ['**/*.e2e-spec.ts'],
+    env: { BETTER_AUTH_SECRET: 'test-secret-test-secret-test-secret-1234' },
   },
 });

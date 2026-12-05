@@ -1,5 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
-import type { PermissionMap } from '../derive.js';
+import type { PermissionMap } from '../lib/derive.js';
 import { SnapshotRepository } from './snapshot.repository.js';
 
 export class PrismaSnapshotRepository extends SnapshotRepository {

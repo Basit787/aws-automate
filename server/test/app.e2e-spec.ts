@@ -59,10 +59,7 @@ describe('auth + vault + accounts (e2e)', () => {
     const config = new ConfigService({
       DATA_DIR: dataDir,
       ANTHROPIC_API_KEY: '',
-      LLM_PROVIDER: 'anthropic',
       DATABASE_URL: '',
-      OLLAMA_URL: 'http://127.0.0.1:11434',
-      OLLAMA_MODEL: 'x',
       BETTER_AUTH_SECRET: 'test-secret-test-secret-test-secret-1234',
       BETTER_AUTH_URL: ORIGIN,
     });

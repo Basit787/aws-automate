@@ -1,9 +1,9 @@
-import { createFileRoute, Navigate } from "@tanstack/react-router";
+import { createFileRoute, Navigate } from '@tanstack/react-router';
 
-export const Route = createFileRoute("/settings/")({
-	component: SettingsIndex,
+export const Route = createFileRoute('/settings/')({
+  component: SettingsIndex,
 });
 
 function SettingsIndex() {
-	return <Navigate to="/settings/accounts" />;
+  return <Navigate to="/settings/accounts" />;
 }

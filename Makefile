@@ -18,11 +18,11 @@ down:
 logs:
 	$(COMPOSE) logs -f
 
-# standard stack + Ollama as the chatbot model
+# standard stack + Floci
 full:
 	$(COMPOSE_FULL) up -d --build
 	$(URLS)
-	@echo "  Ollama:   http://localhost:11434" && echo "  Floci:    http://localhost:4566 (in the app: endpoint http://floci:4566, keys test/test)" && echo ""
+	@echo "  Floci:    http://localhost:4566 (in the app: endpoint http://floci:4566, keys test/test)" && echo ""
 
 full-down:
 	$(COMPOSE_FULL) down
@@ -30,7 +30,7 @@ full-down:
 full-logs:
 	$(COMPOSE_FULL) logs -f
 
-# drops the database and downloaded models (all data)
+# drops the database and Floci data (all data)
 full-reset:
 	$(COMPOSE_FULL) down -v
 

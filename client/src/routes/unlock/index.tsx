@@ -1,63 +1,40 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute } from '@tanstack/react-router';
 
-import { AppCard } from "@/components/common/app-card";
-import { useAppForm } from "@/components/form/app-form";
+import { AppCard } from '@/components/common/app-card';
+import { type DynamicField, DynamicForm } from '@/components/form/dynamic-form';
 
-import { useUnlock } from "./_lib/api/hook";
+import { useUnlock } from './_lib/api/hook';
 
-export const Route = createFileRoute("/unlock/")({ component: Unlock });
+export const Route = createFileRoute('/unlock/')({ component: Unlock });
+
+const fields: DynamicField[] = [
+  {
+    name: 'password',
+    label: 'Password',
+    type: 'password',
+    autoComplete: 'current-password',
+    autoFocus: true,
+  },
+];
 
 function Unlock() {
-	const { mutate: unlock, isPending: isUnlocking } = useUnlock();
+  const { mutate: unlock, isPending: isUnlocking } = useUnlock();
 
-	const form = useAppForm({
-		defaultValues: { password: "" },
-		onSubmit: ({ value, formApi }) => {
-			unlock(value.password, {
-				onSuccess: () => {
-					formApi.reset();
-				},
-			});
-		},
-	});
-
-	return (
-		<div className="mx-auto max-w-lg py-10">
-			<form
-				onSubmit={(e) => {
-					e.preventDefault();
-					form.handleSubmit();
-				}}
-			>
-				<AppCard
-					title="Unlock"
-					description={
-						<>
-							The server restarted. Enter your password to decrypt your AWS keys
-							into memory.
-						</>
-					}
-					contentClassName="space-y-4"
-				>
-					<form.AppField
-						name="password"
-						validators={{
-							onChange: ({ value }) => (value ? undefined : "Required"),
-						}}
-					>
-						{(field) => (
-							<field.PasswordField
-								label="Password"
-								autoComplete="current-password"
-								autoFocus
-							/>
-						)}
-					</form.AppField>
-					<form.AppForm>
-						<form.SubmitButton label="Unlock" loading={isUnlocking} />
-					</form.AppForm>
-				</AppCard>
-			</form>
-		</div>
-	);
+  return (
+    <div className="mx-auto max-w-lg py-10">
+      <AppCard
+        title="Unlock"
+        description="The server restarted. Enter your password to decrypt your AWS keys into memory."
+      >
+        <DynamicForm
+          fields={fields}
+          submitLabel="Unlock"
+          isSubmitting={isUnlocking}
+          onSubmit={(values, reset) => {
+            unlock(String(values.password), { onSuccess: reset });
+          }}
+        />
+      </AppCard>
+    </div>
+  );
 }

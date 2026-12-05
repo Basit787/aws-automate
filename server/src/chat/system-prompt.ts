@@ -1,4 +1,4 @@
-import { type PermissionMap, summarizePermissions } from '../permissions/derive.js';
+import { type PermissionMap, summarizePermissions } from '../permissions/lib/derive.js';
 import type { StoredAccount } from '../vault/types/vault.types.js';
 
 const RULES = `You are the assistant inside aws-automate, a local app that manages the user's AWS account through the AWS CLI.

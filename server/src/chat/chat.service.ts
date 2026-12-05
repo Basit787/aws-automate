@@ -1,30 +1,61 @@
-import { ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ActionsService } from '../actions/actions.service.js';
 import { toBundleDto } from '../actions/parsers/api.parser.js';
 import { PlanStore } from '../actions/plan-store.js';
-import { availableFor, getAction, missingPermissions } from '../actions/registry.js';
+import {
+  availableFor,
+  getAction,
+  missingPermissions,
+} from '../actions/registry.js';
 import { ActionError, type Plan } from '../actions/types.js';
 import { PermissionsService } from '../permissions/permissions.service.js';
 import { VaultService } from '../vault/vault.service.js';
 import { LlmClient, type ToolResultMessage } from './llm/llm.types.js';
-import { type ConversationDto, type ConversationSummaryDto, toConversationDto, toConversationSummaryDto } from './parsers/api.parser.js';
-import { type ConversationRecord, ConversationRepository } from './repositories/conversation.repository.js';
+import {
+  type ConversationDto,
+  type ConversationSummaryDto,
+  toConversationDto,
+  toConversationSummaryDto,
+} from './parsers/api.parser.js';
+import {
+  type ConversationRecord,
+  ConversationRepository,
+} from './repositories/conversation.repository.js';
 import { buildSystemPrompt } from './system-prompt.js';
 import { buildToolSpecs } from './tools.js';
+import { toServiceError } from '../common/errors/to-service-error.js';
 
 const MAX_TURNS = 25;
 const MAX_RESULT_CHARS = 30_000;
 
 export type ChatEmit = (event: string, data: unknown) => void;
 
-type Pending = { bundleId: string; toolResults: ToolResultMessage[]; calls: { id: string; name: string }[] };
+type Pending = {
+  bundleId: string;
+  toolResults: ToolResultMessage[];
+  calls: { id: string; name: string }[];
+};
 
-const truncate = (s: string): string => (s.length > MAX_RESULT_CHARS ? `${s.slice(0, MAX_RESULT_CHARS)}\n…(truncated)` : s);
+const truncate = (s: string): string =>
+  s.length > MAX_RESULT_CHARS
+    ? `${s.slice(0, MAX_RESULT_CHARS)}\n…(truncated)`
+    : s;
 
-const toolResult = (call: { id: string; name: string }, content: unknown, isError = false): ToolResultMessage => ({
+const toolResult = (
+  call: { id: string; name: string },
+  content: unknown,
+  isError = false,
+): ToolResultMessage => ({
   toolCallId: call.id,
   name: call.name,
-  content: truncate(typeof content === 'string' ? content : JSON.stringify(content, null, 1)),
+  content: truncate(
+    typeof content === 'string' ? content : JSON.stringify(content, null, 1),
+  ),
   isError,
 });
 
@@ -43,7 +74,12 @@ export class ChatService {
     private readonly vault: VaultService,
   ) {
     vault.onChange((event) => {
-      if (event.type === 'activate' || event.type === 'unlock' || (event.type === 'remove' && this.conversation?.accountId === event.accountId)) {
+      if (
+        event.type === 'activate' ||
+        event.type === 'unlock' ||
+        (event.type === 'remove' &&
+          this.conversation?.accountId === event.accountId)
+      ) {
         this.reset();
       }
     });
@@ -54,17 +90,32 @@ export class ChatService {
   }
 
   async list(): Promise<ConversationSummaryDto[]> {
-    return (await this.conversations.list(this.vault.activeAccount().id)).map(toConversationSummaryDto);
+    try {
+      return (await this.conversations.list(this.vault.activeAccount().id)).map(
+        toConversationSummaryDto,
+      );
+    } catch (error) {
+      throw toServiceError(error, 'Could not list');
+    }
   }
 
   async open(id: string): Promise<ConversationDto> {
-    const conversation = await this.conversations.get(id);
-    if (!conversation || conversation.accountId !== this.vault.activeAccount().id) {
-      throw new NotFoundException({ error: 'Conversation not found for this account' });
+    try {
+      const conversation = await this.conversations.get(id);
+      if (
+        !conversation ||
+        conversation.accountId !== this.vault.activeAccount().id
+      ) {
+        throw new NotFoundException({
+          error: 'Conversation not found for this account',
+        });
+      }
+      this.reset();
+      this.conversation = conversation;
+      return toConversationDto(conversation);
+    } catch (error) {
+      throw toServiceError(error, 'Could not open');
     }
-    this.reset();
-    this.conversation = conversation;
-    return toConversationDto(conversation);
   }
 
   reset(): void {
@@ -87,7 +138,9 @@ export class ChatService {
       throw new ServiceUnavailableException({ error: reason });
     }
     if (this.busy) {
-      throw new ConflictException({ error: 'Another chat turn is still running' });
+      throw new ConflictException({
+        error: 'Another chat turn is still running',
+      });
     }
     this.busy = true;
     try {
@@ -102,12 +155,24 @@ export class ChatService {
 
   send(text: string, emit: ChatEmit): Promise<void> {
     return this.guard(async () => {
-      this.conversation ??= await this.conversations.create(text.slice(0, 60), this.vault.activeAccount().id);
+      this.conversation ??= await this.conversations.create(
+        text.slice(0, 60),
+        this.vault.activeAccount().id,
+      );
       let toolResults: ToolResultMessage[] | undefined;
       if (this.pending) {
         const { bundleId, calls } = this.pending;
         this.discard(bundleId);
-        toolResults = [...this.pending.toolResults, ...calls.map((c) => toolResult(c, 'User sent a new message instead of approving.', true))];
+        toolResults = [
+          ...this.pending.toolResults,
+          ...calls.map((c) =>
+            toolResult(
+              c,
+              'User sent a new message instead of approving.',
+              true,
+            ),
+          ),
+        ];
         this.pending = null;
         emit('skipped', { bundleId });
       }
@@ -118,7 +183,11 @@ export class ChatService {
 
   approve(bundleId: string, emit: ChatEmit): Promise<void> {
     return this.guard(async () => {
-      if (!this.pending || this.pending.bundleId !== bundleId || !this.conversation) {
+      if (
+        !this.pending ||
+        this.pending.bundleId !== bundleId ||
+        !this.conversation
+      ) {
         throw new NotFoundException({ error: 'No such pending plan' });
       }
       const bundle = this.plans.take(bundleId);
@@ -131,13 +200,25 @@ export class ChatService {
 
       for (let index = 0; index < bundle.items.length; index++) {
         const item = bundle.items[index];
-        const call = calls.find((c) => c.id === item.toolUseId) ?? { id: item.toolUseId ?? '', name: item.plan.actionId };
-        const result = await this.actions.execute(item.plan, (e) => emit('step', { bundleId, index, ...e }));
+        const call = calls.find((c) => c.id === item.toolUseId) ?? {
+          id: item.toolUseId ?? '',
+          name: item.plan.actionId,
+        };
+        const result = await this.actions.execute(item.plan, (e) =>
+          emit('step', { bundleId, index, ...e }),
+        );
         if (result.status === 'needs_approval') {
           const rest = bundle.items.slice(index + 1);
-          const next = this.plans.create([{ toolUseId: item.toolUseId, plan: result.plan }, ...rest]);
+          const next = this.plans.create([
+            { toolUseId: item.toolUseId, plan: result.plan },
+            ...rest,
+          ]);
           this.pending = { bundleId: next.id, toolResults: results, calls };
-          emit('plan', { reason: 'Something changed since you approved. Please review the updated plan.', ...toBundleDto(next) });
+          emit('plan', {
+            reason:
+              'Something changed since you approved. Please review the updated plan.',
+            ...toBundleDto(next),
+          });
           emit('done', { awaiting: next.id });
           return;
         }
@@ -149,14 +230,40 @@ export class ChatService {
           error: result.status === 'error' ? result.error : undefined,
         });
         if (result.status === 'ok') {
-          results.push(toolResult(call, { status: 'ok', summary: result.summary, outputs: result.outputs }));
+          results.push(
+            toolResult(call, {
+              status: 'ok',
+              summary: result.summary,
+              outputs: result.outputs,
+            }),
+          );
           continue;
         }
-        results.push(toolResult(call, { status: 'error', failedStep: result.failedStep, error: result.error, completedSteps: result.completed }, true));
+        results.push(
+          toolResult(
+            call,
+            {
+              status: 'error',
+              failedStep: result.failedStep,
+              error: result.error,
+              completedSteps: result.completed,
+            },
+            true,
+          ),
+        );
         for (const skipped of bundle.items.slice(index + 1)) {
           skipped.plan.cleanup?.().catch(() => undefined);
-          const skippedCall = calls.find((c) => c.id === skipped.toolUseId) ?? { id: skipped.toolUseId ?? '', name: skipped.plan.actionId };
-          results.push(toolResult(skippedCall, 'Not run because an earlier approved action failed.', true));
+          const skippedCall = calls.find((c) => c.id === skipped.toolUseId) ?? {
+            id: skipped.toolUseId ?? '',
+            name: skipped.plan.actionId,
+          };
+          results.push(
+            toolResult(
+              skippedCall,
+              'Not run because an earlier approved action failed.',
+              true,
+            ),
+          );
         }
         break;
       }
@@ -165,16 +272,30 @@ export class ChatService {
     });
   }
 
-  reject(bundleId: string, note: string | undefined, emit: ChatEmit): Promise<void> {
+  reject(
+    bundleId: string,
+    note: string | undefined,
+    emit: ChatEmit,
+  ): Promise<void> {
     return this.guard(async () => {
-      if (!this.pending || this.pending.bundleId !== bundleId || !this.conversation) {
+      if (
+        !this.pending ||
+        this.pending.bundleId !== bundleId ||
+        !this.conversation
+      ) {
         throw new NotFoundException({ error: 'No such pending plan' });
       }
       const { toolResults, calls } = this.pending;
       this.discard(bundleId);
       this.pending = null;
       const msg = `User rejected this plan${note ? `: ${note}` : '.'}`;
-      this.conversation.messages.push({ role: 'user', toolResults: [...toolResults, ...calls.map((c) => toolResult(c, msg, true))] });
+      this.conversation.messages.push({
+        role: 'user',
+        toolResults: [
+          ...toolResults,
+          ...calls.map((c) => toolResult(c, msg, true)),
+        ],
+      });
       await this.loop(emit);
     });
   }
@@ -191,7 +312,12 @@ export class ChatService {
         },
         (delta) => emit('text', { delta }),
       );
-      conversation.messages.push({ role: 'assistant', text: turnResult.text, toolCalls: turnResult.toolCalls, raw: turnResult.raw });
+      conversation.messages.push({
+        role: 'assistant',
+        text: turnResult.text,
+        toolCalls: turnResult.toolCalls,
+        raw: turnResult.raw,
+      });
 
       if (turnResult.stop === 'refusal') {
         emit('error', { error: 'The model declined this request.' });
@@ -199,7 +325,9 @@ export class ChatService {
         return;
       }
       if (turnResult.stop === 'max_tokens') {
-        emit('error', { error: 'The reply was cut off (output limit reached).' });
+        emit('error', {
+          error: 'The reply was cut off (output limit reached).',
+        });
         emit('done', {});
         return;
       }
@@ -221,23 +349,52 @@ export class ChatService {
         }
         const missing = missingPermissions(action, map);
         if (missing.length) {
-          results.push(toolResult(call, `Not allowed by the user's IAM permissions. Missing: ${missing.join(', ')}`, true));
+          results.push(
+            toolResult(
+              call,
+              `Not allowed by the user's IAM permissions. Missing: ${missing.join(', ')}`,
+              true,
+            ),
+          );
           continue;
         }
         const parsed = action.inputSchema.safeParse(call.input ?? {});
         if (!parsed.success) {
-          results.push(toolResult(call, `Invalid input: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`, true));
+          results.push(
+            toolResult(
+              call,
+              `Invalid input: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`,
+              true,
+            ),
+          );
           continue;
         }
-        emit('tool', { id: call.id, name: call.name, mutating: action.mutating });
+        emit('tool', {
+          id: call.id,
+          name: call.name,
+          mutating: action.mutating,
+        });
         try {
           if (action.mutating) {
-            planItems.push({ toolUseId: call.id, plan: await this.actions.prepare(action, parsed.data) });
+            planItems.push({
+              toolUseId: call.id,
+              plan: await this.actions.prepare(action, parsed.data),
+            });
           } else {
-            results.push(toolResult(call, await this.actions.read(action, parsed.data)));
+            results.push(
+              toolResult(call, await this.actions.read(action, parsed.data)),
+            );
           }
         } catch (e) {
-          results.push(toolResult(call, e instanceof ActionError ? e.message : `Failed: ${(e as Error).message}`, true));
+          results.push(
+            toolResult(
+              call,
+              e instanceof ActionError
+                ? e.message
+                : `Failed: ${(e as Error).message}`,
+              true,
+            ),
+          );
         }
       }
 
@@ -246,7 +403,9 @@ export class ChatService {
         this.pending = {
           bundleId: bundle.id,
           toolResults: results,
-          calls: turnResult.toolCalls.filter((c) => planItems.some((p) => p.toolUseId === c.id)),
+          calls: turnResult.toolCalls.filter((c) =>
+            planItems.some((p) => p.toolUseId === c.id),
+          ),
         };
         emit('plan', toBundleDto(bundle));
         emit('done', { awaiting: bundle.id });

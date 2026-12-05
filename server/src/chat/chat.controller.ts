@@ -1,4 +1,13 @@
-import { Body, Controller, Get, HttpCode, HttpException, Param, Post, Res } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpException,
+  Param,
+  Post,
+  Res,
+} from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { toHttpException } from '../common/http/to-http-exception.js';
@@ -6,20 +15,33 @@ import { openSse } from '../common/sse/sse.js';
 import { type ChatEmit, ChatService } from './chat.service.js';
 import { RejectPlanDto } from './dto/reject-plan.dto.js';
 import { SendMessageDto } from './dto/send-message.dto.js';
-import type { ConversationDto, ConversationSummaryDto } from './parsers/api.parser.js';
+import type {
+  ConversationDto,
+  ConversationSummaryDto,
+} from './parsers/api.parser.js';
 
 @ApiTags('chat')
 @Controller('chat')
 export class ChatController {
   constructor(private readonly chat: ChatService) {}
 
-  private async stream(res: Response, op: (emit: ChatEmit) => Promise<void>): Promise<void> {
+  private async stream(
+    res: Response,
+    op: (emit: ChatEmit) => Promise<void>,
+  ): Promise<void> {
     const sse = openSse(res);
     try {
       await op((event, data) => sse.send(event, data));
     } catch (error) {
-      const body = error instanceof HttpException ? (error.getResponse() as { error?: string }) : undefined;
-      sse.send('error', { error: body?.error ?? (error instanceof Error ? error.message : 'Chat failed') });
+      const body =
+        error instanceof HttpException
+          ? (error.getResponse() as { error?: string })
+          : undefined;
+      sse.send('error', {
+        error:
+          body?.error ??
+          (error instanceof Error ? error.message : 'Chat failed'),
+      });
       sse.send('done', {});
     } finally {
       sse.end();
@@ -37,20 +59,32 @@ export class ChatController {
   }
 
   @Post('plans/:id/reject')
-  reject(@Param('id') id: string, @Body() body: RejectPlanDto, @Res() res: Response): Promise<void> {
+  reject(
+    @Param('id') id: string,
+    @Body() body: RejectPlanDto,
+    @Res() res: Response,
+  ): Promise<void> {
     return this.stream(res, (emit) => this.chat.reject(id, body.note, emit));
   }
 
   @Post('reset')
   @HttpCode(200)
   reset(): { ok: boolean } {
-    this.chat.reset();
-    return { ok: true };
+    try {
+      this.chat.reset();
+      return { ok: true };
+    } catch (error) {
+      throw toHttpException(error, 'Could not reset the chat');
+    }
   }
 
   @Get('current')
   current(): { conversation: ConversationDto | null } {
-    return { conversation: this.chat.current() };
+    try {
+      return { conversation: this.chat.current() };
+    } catch (error) {
+      throw toHttpException(error, 'Could not load the chat');
+    }
   }
 
   @Get('conversations')

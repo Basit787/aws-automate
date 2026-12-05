@@ -7,8 +7,16 @@ import { AuditRepository } from '../actions/repositories/audit.repository.js';
 import { ActionError } from '../actions/types.js';
 import { CliRunner } from '../aws/cli-runner.js';
 import { VaultService } from '../vault/vault.service.js';
-import { assertSafeLocalPaths, commandKind, splitCommandLine } from './command-line.js';
-import type { RunCommandInput, RunCommandResponse } from './types/terminal.types.js';
+import {
+  assertSafeLocalPaths,
+  commandKind,
+  splitCommandLine,
+} from './lib/command-line.js';
+import type {
+  RunCommandInput,
+  RunCommandResponse,
+} from './types/terminal.types.js';
+import { toServiceError } from '../common/errors/to-service-error.js';
 
 const MAX_OUTPUT = 200_000;
 
@@ -25,45 +33,64 @@ export class TerminalService {
   }
 
   async run(input: RunCommandInput): Promise<RunCommandResponse> {
-    const account = this.vault.activeAccount();
-    const args = splitCommandLine(input.command.trim());
     try {
-      validateRawArgs(args);
-    } catch (error) {
-      if (error instanceof ActionError && error.message.startsWith('Unknown')) {
-        throw new ActionError(`${error.message} This terminal runs AWS CLI commands, e.g. "s3 ls" or "ec2 describe-instances".`);
+      const account = this.vault.activeAccount();
+      const args = splitCommandLine(input.command.trim());
+      try {
+        validateRawArgs(args);
+      } catch (error) {
+        if (
+          error instanceof ActionError &&
+          error.message.startsWith('Unknown')
+        ) {
+          throw new ActionError(
+            `${error.message} This terminal runs AWS CLI commands, e.g. "s3 ls" or "ec2 describe-instances".`,
+          );
+        }
+        throw error;
       }
-      throw error;
-    }
-    assertSafeLocalPaths(args);
-    const kind = commandKind(args);
-    const command = ['aws', ...args].join(' ');
-    if (kind === 'write' && !input.confirm) {
-      return { status: 'needs_confirmation', kind, command, accountName: account.name };
-    }
-    const res = await this.cli.run(
-      { bin: 'aws', args, raw: true, cwd: this.workDir, timeoutMs: 120_000 },
-      this.vault.secretsFor(account.id),
-    );
-    if (kind === 'write') {
-      await this.audit.append({
-        accountId: account.id,
+      assertSafeLocalPaths(args);
+      const kind = commandKind(args);
+      const command = ['aws', ...args].join(' ');
+      if (kind === 'write' && !input.confirm) {
+        return {
+          status: 'needs_confirmation',
+          kind,
+          command,
+          accountName: account.name,
+        };
+      }
+      const res = await this.cli.run(
+        { bin: 'aws', args, raw: true, cwd: this.workDir, timeoutMs: 120_000 },
+        this.vault.secretsFor(account.id),
+      );
+      if (kind === 'write') {
+        await this.audit.append({
+          accountId: account.id,
+          accountName: account.name,
+          actionId: 'terminal',
+          planTitle: 'Terminal command',
+          stepId: 'terminal',
+          cmd: ['aws', ...args],
+          exitCode: res.exitCode,
+        });
+      }
+      const output = (
+        res.exitCode === 0 ? res.stdout : `${res.stdout}\n${res.stderr}`
+      ).trim();
+      return {
+        status: res.exitCode === 0 ? 'ok' : 'error',
+        kind,
+        command,
         accountName: account.name,
-        actionId: 'terminal',
-        planTitle: 'Terminal command',
-        stepId: 'terminal',
-        cmd: ['aws', ...args],
         exitCode: res.exitCode,
-      });
+        output:
+          output.length > MAX_OUTPUT
+            ? `${output.slice(0, MAX_OUTPUT)}\n…(truncated)`
+            : output,
+      };
+    } catch (error) {
+      throw toServiceError(error, 'Could not run');
     }
-    const output = (res.exitCode === 0 ? res.stdout : `${res.stdout}\n${res.stderr}`).trim();
-    return {
-      status: res.exitCode === 0 ? 'ok' : 'error',
-      kind,
-      command,
-      accountName: account.name,
-      exitCode: res.exitCode,
-      output: output.length > MAX_OUTPUT ? `${output.slice(0, MAX_OUTPUT)}\n…(truncated)` : output,
-    };
   }
 }

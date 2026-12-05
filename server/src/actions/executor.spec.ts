@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import type { CliResult, Command } from '../aws/types.js';
 import { execute } from './executor.js';
-import { formatCommand } from './format.js';
-import { getPath } from './path.js';
+import { formatCommand } from './lib/format.js';
+import { getPath } from './lib/path.js';
 import type { ActionCtx, Plan, WriteAction } from './types.js';
 
 const ok = (json: unknown = {}, stdout = JSON.stringify(json)): CliResult => ({ exitCode: 0, stdout, stderr: '', json, timedOut: false });

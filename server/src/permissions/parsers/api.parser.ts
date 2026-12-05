@@ -1,5 +1,5 @@
 import { CATALOG } from '../catalog.js';
-import type { PermissionMap } from '../derive.js';
+import type { PermissionMap } from '../lib/derive.js';
 
 import type { PermissionsResponse } from '../types/permissions.types.js';
 

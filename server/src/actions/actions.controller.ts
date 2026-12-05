@@ -14,11 +14,23 @@ export class ActionsController {
   @Get('actions')
   @ApiOkResponse({ type: [ActionSummaryDto] })
   list(): ActionSummaryDto[] {
-    return ALL_ACTIONS.map((a) => ({ id: a.id, service: a.service, level: a.level, mutating: a.mutating, description: a.description }));
+    try {
+      return ALL_ACTIONS.map((a) => ({
+        id: a.id,
+        service: a.service,
+        level: a.level,
+        mutating: a.mutating,
+        description: a.description,
+      }));
+    } catch (error) {
+      throw toHttpException(error, 'Could not list the actions');
+    }
   }
 
   @Get('services/:service/resources')
-  async resources(@Param('service') service: string): Promise<{ items: unknown }> {
+  async resources(
+    @Param('service') service: string,
+  ): Promise<{ items: unknown }> {
     try {
       return { items: await this.actions.listResources(service) };
     } catch (error) {
@@ -28,7 +40,10 @@ export class ActionsController {
 
   @Post('actions/:id/prepare')
   @HttpCode(200)
-  async prepare(@Param('id') id: string, @Body() body: Record<string, unknown>): Promise<BundleDto> {
+  async prepare(
+    @Param('id') id: string,
+    @Body() body: Record<string, unknown>,
+  ): Promise<BundleDto> {
     try {
       return await this.actions.prepareFromDashboard(id, body);
     } catch (error) {
