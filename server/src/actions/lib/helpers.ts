@@ -44,3 +44,21 @@ export async function defaultVpcId(ctx: ActionCtx): Promise<string> {
 export function tagName(tags: { Key: string; Value: string }[] | undefined): string | undefined {
   return tags?.find((t) => t.Key === 'Name')?.Value;
 }
+
+export const AZ_WRITE_TIMEOUT_MS = 900_000;
+
+/** Run a read-only az call during prepare/read; throws ActionError on failure. */
+export async function azRead<T = any>(ctx: ActionCtx, args: string[], what?: string): Promise<T> {
+  const res = await ctx.run({ bin: 'az', args, timeoutMs: 60_000 });
+  if (res.exitCode !== 0) throw new ActionError(`${what ?? `az ${args.slice(0, 2).join(' ')}`} failed: ${res.stderr.trim()}`);
+  return (res.json ?? {}) as T;
+}
+
+/** Run an az read that may legitimately fail (e.g. "does X exist?"). */
+export function azTry(ctx: ActionCtx, args: string[]): Promise<CliResult> {
+  return ctx.run({ bin: 'az', args, timeoutMs: 60_000 });
+}
+
+export function azWrite(id: string, summary: string, args: string[], extra: Partial<Step> = {}): Step {
+  return { id, kind: 'write', summary, cmd: { bin: 'az', args, timeoutMs: AZ_WRITE_TIMEOUT_MS }, ...extra };
+}

@@ -68,9 +68,9 @@ export const NavSettings = ({ accounts, pathname }: NavSettingsProps) => {
         >
           <SidebarMenuItem>
             <CollapsibleTrigger asChild>
-              <SidebarMenuButton tooltip="AWS accounts">
+              <SidebarMenuButton tooltip="Cloud accounts">
                 <CloudIcon />
-                <span>AWS accounts</span>
+                <span>Cloud accounts</span>
                 <ChevronRightIcon className="ml-auto transition-transform group-data-[state=open]/collapsible:rotate-90" />
               </SidebarMenuButton>
             </CollapsibleTrigger>

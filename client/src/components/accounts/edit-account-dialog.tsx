@@ -1,6 +1,6 @@
 import { AppDialog } from '@/components/common/app-dialog';
 import { type DynamicField, DynamicForm } from '@/components/form/dynamic-form';
-import { REGIONS } from '@/lib/regions';
+import { AZURE_LOCATIONS, REGIONS } from '@/lib/regions';
 import { useUpdateAccount } from '@/routes/_lib/api/accounts/hook';
 import type { AccountView } from '@/types';
 
@@ -12,6 +12,7 @@ export const EditAccountDialog = ({
 }: EditAccountDialogProps) => {
   const { mutate: updateAccount, isPending: isSaving } = useUpdateAccount();
 
+  const isAzure = account.provider === 'azure';
   const fields: DynamicField[] = [
     {
       name: 'name',
@@ -21,12 +22,14 @@ export const EditAccountDialog = ({
     },
     {
       name: 'region',
-      label: 'Default region',
+      label: isAzure ? 'Default location' : 'Default region',
       type: 'select',
-      options: REGIONS,
+      options: isAzure ? AZURE_LOCATIONS : REGIONS,
       default: account.region,
     },
-    {
+  ];
+  if (!isAzure) {
+    fields.push({
       name: 'endpointUrl',
       label: 'Endpoint URL',
       type: 'text',
@@ -34,8 +37,8 @@ export const EditAccountDialog = ({
       placeholder: 'http://host.docker.internal:4566',
       optional: true,
       default: account.endpointUrl ?? '',
-    },
-  ];
+    });
+  }
 
   return (
     <AppDialog title={`Edit ${account.name}`} onClose={onClose}>
@@ -49,7 +52,9 @@ export const EditAccountDialog = ({
               id: account.id,
               name: String(values.name).trim(),
               region: String(values.region),
-              endpointUrl: String(values.endpointUrl).trim(),
+              endpointUrl: isAzure
+                ? undefined
+                : String(values.endpointUrl).trim(),
             },
             { onSuccess: onClose },
           );

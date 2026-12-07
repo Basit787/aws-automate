@@ -1,3 +1,5 @@
+import type { Provider } from '../aws/types.js';
+
 export const LEVELS = ['view', 'create', 'edit', 'delete'] as const;
 export type Level = (typeof LEVELS)[number];
 
@@ -20,17 +22,229 @@ export type ServiceId =
   | 'athena'
   | 'kinesis'
   | 'events'
-  | 'ssm';
+  | 'ssm'
+  | 'az-resourcegroups'
+  | 'az-storage'
+  | 'az-vm'
+  | 'az-webapp'
+  | 'az-functionapp'
+  | 'az-containerapp'
+  | 'az-aks'
+  | 'az-acr'
+  | 'az-sql'
+  | 'az-cosmosdb'
+  | 'az-keyvault'
+  | 'az-network'
+  | 'az-dns'
+  | 'az-servicebus'
+  | 'az-monitor'
+  | 'az-rbac';
 
 export type CatalogEntry = {
+  /** defaults to aws */
+  provider?: Provider;
   name: string;
   hasPage: boolean;
+  /** IAM actions (AWS) or RBAC operations (Azure) */
   levels: Record<Level, string[]>;
-  /** aws CLI args for a cheap read used when simulation isn't possible */
+  /** aws / az CLI args for a cheap read used when simulation isn't possible */
   probe: string[];
 };
 
+const azure = (
+  name: string,
+  levels: Record<Level, string[]>,
+  probe: string[],
+): CatalogEntry => ({ provider: 'azure', name, hasPage: true, levels, probe });
+
+const AZURE_CATALOG: Record<Extract<ServiceId, `az-${string}`>, CatalogEntry> = {
+  'az-resourcegroups': azure(
+    'Resource groups',
+    {
+      view: ['Microsoft.Resources/subscriptions/resourceGroups/read'],
+      create: ['Microsoft.Resources/subscriptions/resourceGroups/write'],
+      edit: ['Microsoft.Resources/subscriptions/resourceGroups/write'],
+      delete: ['Microsoft.Resources/subscriptions/resourceGroups/delete'],
+    },
+    ['group', 'list', '--query', '[0].name'],
+  ),
+  'az-storage': azure(
+    'Storage accounts',
+    {
+      view: ['Microsoft.Storage/storageAccounts/read'],
+      create: [
+        'Microsoft.Storage/storageAccounts/write',
+        'Microsoft.Storage/storageAccounts/blobServices/containers/write',
+      ],
+      edit: ['Microsoft.Storage/storageAccounts/write'],
+      delete: [
+        'Microsoft.Storage/storageAccounts/delete',
+        'Microsoft.Storage/storageAccounts/blobServices/containers/delete',
+      ],
+    },
+    ['storage', 'account', 'list', '--query', '[0].name'],
+  ),
+  'az-vm': azure(
+    'Virtual machines',
+    {
+      view: ['Microsoft.Compute/virtualMachines/read'],
+      create: [
+        'Microsoft.Compute/virtualMachines/write',
+        'Microsoft.Network/networkInterfaces/write',
+        'Microsoft.Network/publicIPAddresses/write',
+        'Microsoft.Network/virtualNetworks/write',
+        'Microsoft.Network/networkSecurityGroups/write',
+      ],
+      edit: [
+        'Microsoft.Compute/virtualMachines/start/action',
+        'Microsoft.Compute/virtualMachines/deallocate/action',
+        'Microsoft.Compute/virtualMachines/restart/action',
+      ],
+      delete: ['Microsoft.Compute/virtualMachines/delete'],
+    },
+    ['vm', 'list', '--query', '[0].name'],
+  ),
+  'az-webapp': azure(
+    'App Service',
+    {
+      view: ['Microsoft.Web/sites/read', 'Microsoft.Web/serverfarms/read'],
+      create: ['Microsoft.Web/sites/write', 'Microsoft.Web/serverfarms/write'],
+      edit: [
+        'Microsoft.Web/sites/restart/action',
+        'Microsoft.Web/sites/start/action',
+        'Microsoft.Web/sites/stop/action',
+      ],
+      delete: ['Microsoft.Web/sites/delete'],
+    },
+    ['webapp', 'list', '--query', '[0].name'],
+  ),
+  'az-functionapp': azure(
+    'Function apps',
+    {
+      view: ['Microsoft.Web/sites/read'],
+      create: ['Microsoft.Web/sites/write'],
+      edit: ['Microsoft.Web/sites/restart/action'],
+      delete: ['Microsoft.Web/sites/delete'],
+    },
+    ['functionapp', 'list', '--query', '[0].name'],
+  ),
+  'az-containerapp': azure(
+    'Container Apps',
+    {
+      view: ['Microsoft.App/containerApps/read', 'Microsoft.App/managedEnvironments/read'],
+      create: ['Microsoft.App/containerApps/write', 'Microsoft.App/managedEnvironments/write'],
+      edit: ['Microsoft.App/containerApps/write'],
+      delete: ['Microsoft.App/containerApps/delete'],
+    },
+    ['containerapp', 'list', '--query', '[0].name'],
+  ),
+  'az-aks': azure(
+    'Kubernetes (AKS)',
+    {
+      view: ['Microsoft.ContainerService/managedClusters/read'],
+      create: ['Microsoft.ContainerService/managedClusters/write'],
+      edit: [
+        'Microsoft.ContainerService/managedClusters/start/action',
+        'Microsoft.ContainerService/managedClusters/stop/action',
+      ],
+      delete: ['Microsoft.ContainerService/managedClusters/delete'],
+    },
+    ['aks', 'list', '--query', '[0].name'],
+  ),
+  'az-acr': azure(
+    'Container Registry',
+    {
+      view: ['Microsoft.ContainerRegistry/registries/read'],
+      create: ['Microsoft.ContainerRegistry/registries/write'],
+      edit: ['Microsoft.ContainerRegistry/registries/write'],
+      delete: ['Microsoft.ContainerRegistry/registries/delete'],
+    },
+    ['acr', 'list', '--query', '[0].name'],
+  ),
+  'az-sql': azure(
+    'SQL Database',
+    {
+      view: ['Microsoft.Sql/servers/read', 'Microsoft.Sql/servers/databases/read'],
+      create: ['Microsoft.Sql/servers/write', 'Microsoft.Sql/servers/databases/write'],
+      edit: ['Microsoft.Sql/servers/databases/write'],
+      delete: ['Microsoft.Sql/servers/delete', 'Microsoft.Sql/servers/databases/delete'],
+    },
+    ['sql', 'server', 'list', '--query', '[0].name'],
+  ),
+  'az-cosmosdb': azure(
+    'Cosmos DB',
+    {
+      view: ['Microsoft.DocumentDB/databaseAccounts/read'],
+      create: ['Microsoft.DocumentDB/databaseAccounts/write'],
+      edit: ['Microsoft.DocumentDB/databaseAccounts/write'],
+      delete: ['Microsoft.DocumentDB/databaseAccounts/delete'],
+    },
+    ['cosmosdb', 'list', '--query', '[0].name'],
+  ),
+  'az-keyvault': azure(
+    'Key Vault',
+    {
+      view: ['Microsoft.KeyVault/vaults/read'],
+      create: ['Microsoft.KeyVault/vaults/write'],
+      edit: ['Microsoft.KeyVault/vaults/write'],
+      delete: ['Microsoft.KeyVault/vaults/delete'],
+    },
+    ['keyvault', 'list', '--query', '[0].name'],
+  ),
+  'az-network': azure(
+    'Virtual networks',
+    {
+      view: ['Microsoft.Network/virtualNetworks/read'],
+      create: ['Microsoft.Network/virtualNetworks/write'],
+      edit: ['Microsoft.Network/virtualNetworks/write'],
+      delete: ['Microsoft.Network/virtualNetworks/delete'],
+    },
+    ['network', 'vnet', 'list', '--query', '[0].name'],
+  ),
+  'az-dns': azure(
+    'DNS zones',
+    {
+      view: ['Microsoft.Network/dnszones/read'],
+      create: ['Microsoft.Network/dnszones/write'],
+      edit: ['Microsoft.Network/dnszones/write'],
+      delete: ['Microsoft.Network/dnszones/delete'],
+    },
+    ['network', 'dns', 'zone', 'list', '--query', '[0].name'],
+  ),
+  'az-servicebus': azure(
+    'Service Bus',
+    {
+      view: ['Microsoft.ServiceBus/namespaces/read'],
+      create: ['Microsoft.ServiceBus/namespaces/write', 'Microsoft.ServiceBus/namespaces/queues/write'],
+      edit: ['Microsoft.ServiceBus/namespaces/write'],
+      delete: ['Microsoft.ServiceBus/namespaces/delete'],
+    },
+    ['servicebus', 'namespace', 'list', '--query', '[0].name'],
+  ),
+  'az-monitor': azure(
+    'Monitor',
+    {
+      view: ['Microsoft.Insights/eventtypes/values/read', 'Microsoft.Insights/metricAlerts/read'],
+      create: ['Microsoft.Insights/metricAlerts/write'],
+      edit: ['Microsoft.Insights/metricAlerts/write'],
+      delete: ['Microsoft.Insights/metricAlerts/delete'],
+    },
+    ['monitor', 'metrics', 'alert', 'list', '--query', '[0].name'],
+  ),
+  'az-rbac': azure(
+    'Access control (IAM)',
+    {
+      view: ['Microsoft.Authorization/roleAssignments/read', 'Microsoft.Authorization/roleDefinitions/read'],
+      create: ['Microsoft.Authorization/roleAssignments/write'],
+      edit: ['Microsoft.Authorization/roleAssignments/write'],
+      delete: ['Microsoft.Authorization/roleAssignments/delete'],
+    },
+    ['role', 'assignment', 'list', '--query', '[0].id'],
+  ),
+};
+
 export const CATALOG: Record<ServiceId, CatalogEntry> = {
+  ...AZURE_CATALOG,
   s3: {
     name: 'S3',
     hasPage: true,
@@ -268,6 +482,13 @@ export const CATALOG: Record<ServiceId, CatalogEntry> = {
 
 export const SERVICE_IDS = Object.keys(CATALOG) as ServiceId[];
 
+export const providerOfService = (id: ServiceId): Provider =>
+  CATALOG[id]?.provider ?? 'aws';
+
+export function servicesFor(provider: Provider): ServiceId[] {
+  return SERVICE_IDS.filter((s) => providerOfService(s) === provider);
+}
+
 /** Extra IAM actions used by built-in actions beyond the catalog levels (e.g. the ECS deploy). */
 export const EXTRA_ACTIONS: string[] = [
   'ec2:CreateSecurityGroup',
@@ -296,9 +517,16 @@ export const EXTRA_ACTIONS: string[] = [
   's3:PutObject',
 ];
 
-export function allCatalogActions(): string[] {
-  const set = new Set<string>(EXTRA_ACTIONS);
-  for (const s of SERVICE_IDS)
+/** Extra Azure operations used by built-in actions beyond the catalog levels. */
+export const AZURE_EXTRA_ACTIONS: string[] = [
+  'Microsoft.ContainerRegistry/registries/listCredentials/action',
+  'Microsoft.ContainerRegistry/registries/scheduleRun/action',
+  'Microsoft.Web/serverfarms/write',
+];
+
+export function allCatalogActions(provider: Provider = 'aws'): string[] {
+  const set = new Set<string>(provider === 'azure' ? AZURE_EXTRA_ACTIONS : EXTRA_ACTIONS);
+  for (const s of servicesFor(provider))
     for (const l of LEVELS) for (const a of CATALOG[s].levels[l]) set.add(a);
   return [...set];
 }

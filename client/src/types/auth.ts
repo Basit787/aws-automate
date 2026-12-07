@@ -1,5 +1,7 @@
 export type Identity = { account: string; arn: string; type: 'user' | 'root' };
 
+export type Provider = 'aws' | 'azure';
+
 export type AppUser = {
   id: string;
   name: string;
@@ -9,6 +11,9 @@ export type AppUser = {
 export type AccountView = {
   id: string;
   name: string;
+  provider: Provider;
+  tenantId: string | null;
+  subscriptionId: string | null;
   maskedKeyId: string;
   region: string;
   endpointUrl: string | null;
@@ -19,6 +24,7 @@ export type AccountView = {
 export type VaultState = {
   activeAccountId: string;
   accountName: string;
+  provider: Provider;
   identity: Identity | null;
   maskedKeyId: string;
   region: string;

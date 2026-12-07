@@ -19,7 +19,7 @@ const features = [
   {
     icon: MessageSquareIcon,
     title: 'Ask in plain words',
-    text: '“Create a private bucket for logs” or “deploy this repo to ECS” becomes real AWS CLI commands.',
+    text: '“Create a private bucket for logs” or “deploy this repo to Container Apps” becomes real AWS or Azure CLI commands.',
   },
   {
     icon: ListChecksIcon,
@@ -29,12 +29,12 @@ const features = [
   {
     icon: ShieldCheckIcon,
     title: 'Knows your permissions',
-    text: "Reads each key's IAM policies and only offers what that account is allowed to do.",
+    text: 'Reads IAM policies or Azure role assignments and only offers what each account is allowed to do.',
   },
   {
     icon: KeyRoundIcon,
     title: 'Keys stay on your machine',
-    text: "Every account's keys are encrypted with your password. The AI never sees them.",
+    text: "Every account's keys and client secrets are encrypted with your password. The AI never sees them.",
   },
 ];
 
@@ -44,14 +44,15 @@ function Welcome() {
   return (
     <div className="mx-auto flex min-h-screen max-w-4xl flex-col items-center px-4 py-24 text-center">
       <h1 className="text-5xl font-bold tracking-tight sm:text-6xl">
-        Automate every AWS account
+        Automate AWS and Azure
         <br />
         from one chat.
       </h1>
       <p className="mt-6 max-w-2xl text-lg text-muted-foreground">
-        aws-automate is a local app that turns plain requests into AWS CLI
-        changes across all your accounts. It checks what each key is allowed to
-        do, shows the exact commands, and runs them only after you approve.
+        aws-automate is a local app that turns plain requests into AWS and Azure
+        CLI changes across all your accounts. It checks what each credential is
+        allowed to do, shows the exact commands, and runs them only after you
+        approve. Google Cloud is next.
       </p>
       <div className="mt-8 flex flex-wrap justify-center gap-3">
         {state === 'setup' ? (
@@ -70,14 +71,19 @@ function Welcome() {
           </Button>
         )}
         <Button asChild size="lg" variant="outline" className="rounded-full">
-          <a href="http://localhost:3001/docs" target="_blank" rel="noreferrer">
+          <Link to="/docs">
             <BookOpenIcon />
-            API docs
+            Docs
+          </Link>
+        </Button>
+        <Button asChild size="lg" variant="ghost" className="rounded-full">
+          <a href="http://localhost:3001/docs" target="_blank" rel="noreferrer">
+            API reference
           </a>
         </Button>
       </div>
       <p className="mt-6 text-sm text-muted-foreground">
-        Built for developers who run more than one AWS account and want one
+        Built for developers who run more than one cloud account and want one
         place to manage them.
       </p>
       <div className="mt-20 grid w-full gap-8 sm:grid-cols-2">

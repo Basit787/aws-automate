@@ -6,6 +6,7 @@ import {
   PlusIcon,
 } from 'lucide-react';
 
+import { Badge } from '@/components/ui/badge';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -19,6 +20,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from '@/components/ui/sidebar';
+import { PROVIDER_LABEL } from '@/lib/regions';
 import { useActivateAccount } from '@/routes/_lib/api/accounts/hook';
 import type { UnlockedStatus } from '@/types';
 
@@ -45,7 +47,7 @@ export const AccountMenu = ({ status }: AccountMenuProps) => {
                   {status.accountName}
                 </span>
                 <span className="truncate font-mono text-xs text-muted-foreground">
-                  {status.identity?.account ?? 'keys invalid'} · {status.region}
+                  {PROVIDER_LABEL[status.provider]} · {status.region}
                 </span>
               </div>
               <ChevronsUpDownIcon className="ml-auto" />
@@ -53,11 +55,14 @@ export const AccountMenu = ({ status }: AccountMenuProps) => {
           </DropdownMenuTrigger>
           <DropdownMenuContent className="min-w-60" align="start" side="bottom">
             <DropdownMenuLabel className="text-xs text-muted-foreground">
-              Switch AWS account
+              Switch account
             </DropdownMenuLabel>
             {status.accounts.map((a) => (
               <DropdownMenuItem key={a.id} onClick={() => activate(a.id)}>
                 <span className="flex-1">{a.name}</span>
+                <Badge variant="outline" className="font-mono text-[10px]">
+                  {PROVIDER_LABEL[a.provider]}
+                </Badge>
                 <span className="font-mono text-xs text-muted-foreground">
                   {a.endpointUrl ? 'local' : (a.identity?.account ?? '')}
                 </span>

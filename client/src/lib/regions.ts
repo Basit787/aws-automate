@@ -18,3 +18,30 @@ export const REGIONS = [
   'me-central-1',
   'af-south-1',
 ];
+
+export const AZURE_LOCATIONS = [
+  'eastus',
+  'eastus2',
+  'westus2',
+  'westus3',
+  'centralus',
+  'canadacentral',
+  'brazilsouth',
+  'northeurope',
+  'westeurope',
+  'uksouth',
+  'francecentral',
+  'germanywestcentral',
+  'swedencentral',
+  'centralindia',
+  'southindia',
+  'southeastasia',
+  'eastasia',
+  'japaneast',
+  'koreacentral',
+  'australiaeast',
+  'uaenorth',
+  'southafricanorth',
+];
+
+export const PROVIDER_LABEL = { aws: 'AWS', azure: 'Azure' } as const;

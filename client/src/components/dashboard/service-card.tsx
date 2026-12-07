@@ -23,7 +23,7 @@ export const ServiceCard = ({
     <AppCard
       title={name}
       action={<span className="text-xs text-muted-foreground">Open →</span>}
-      className={`h-full ${hasPage ? 'transition-colors hover:border-primary/50' : ''}`}
+      className={`h-full border-l-2 border-l-transparent ${hasPage ? 'transition-colors hover:border-l-primary hover:bg-accent/60' : ''}`}
       contentClassName="flex flex-wrap gap-1.5 space-y-0"
     >
       {levelNames.map((l) => (

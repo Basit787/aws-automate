@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import { LayoutDashboardIcon } from 'lucide-react';
+import { BookOpenIcon, LayoutDashboardIcon } from 'lucide-react';
 
 import {
   SidebarGroup,
@@ -33,6 +33,18 @@ export const NavServices = ({ pathname }: NavServicesProps) => {
             <Link to="/">
               <LayoutDashboardIcon />
               <span>Dashboard</span>
+            </Link>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+        <SidebarMenuItem>
+          <SidebarMenuButton
+            asChild
+            isActive={pathname.startsWith('/docs') || undefined}
+            tooltip="Docs"
+          >
+            <Link to="/docs">
+              <BookOpenIcon />
+              <span>Docs</span>
             </Link>
           </SidebarMenuButton>
         </SidebarMenuItem>

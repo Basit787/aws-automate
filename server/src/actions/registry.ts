@@ -1,4 +1,6 @@
+import { providerOfService } from '../permissions/catalog.js';
 import type { PermissionMap } from '../permissions/lib/derive.js';
+import { azureActions } from './definitions/azure/index.js';
 import { dataServiceActions } from './definitions/data-services.js';
 import { deployGithub } from './definitions/deploy-github.js';
 import { ec2Actions } from './definitions/ec2.js';
@@ -22,6 +24,7 @@ export const ALL_ACTIONS: Action[] = [
   ...iamActions,
   ...serviceListActions,
   fallbackAction,
+  ...azureActions,
 ];
 
 const BY_ID = new Map(ALL_ACTIONS.map((a) => [a.id, a]));
@@ -31,7 +34,13 @@ export function getAction(id: string): Action | undefined {
 }
 
 /** IAM actions this action needs that the permission map says are denied. */
+export function actionProvider(action: Action): string {
+  return action.provider ?? providerOfService(action.service);
+}
+
 export function missingPermissions(action: Action, map: PermissionMap): string[] {
+  const provider = actionProvider(action);
+  if (provider !== 'any' && provider !== (map.provider ?? 'aws')) return [`a ${provider} account (the active account is ${map.provider ?? 'aws'})`];
   if (action.alwaysAvailable) return [];
   const missing = action.iamActions.filter((a) => map.actions[a] === 'denied');
   if (map.services[action.service]?.[action.level] === 'denied' && !missing.length) {

@@ -31,7 +31,7 @@ function Login() {
     <div className="mx-auto max-w-md px-4 py-16">
       <AppCard
         title="Sign in"
-        description="Your password also unlocks the AWS keys stored on this machine."
+        description="Your password also unlocks the cloud credentials stored on this machine."
       >
         <DynamicForm
           fields={fields}

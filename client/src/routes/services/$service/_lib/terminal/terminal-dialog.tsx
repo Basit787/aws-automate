@@ -41,13 +41,25 @@ const SHELL_COMMANDS = new Set([
   'python3',
 ]);
 
-const HELP_TEXT = `Runs AWS CLI commands in the active account. The leading "aws" is optional.
+const AWS_HELP = `Runs AWS CLI commands in the active account. The leading "aws" is optional.
 
   s3 ls                         list buckets
   ec2 describe-instances        list instances
   sts get-caller-identity       who am I
 
 Reads run at once. Commands that change AWS ask "yes" first and are audited.
+
+Keys:  Enter run · Shift+Enter or trailing \\ new line · ↑/↓ history
+       Ctrl+L clear · Ctrl+C cancel line
+Built-ins: help, history, clear`;
+
+const AZURE_HELP = `Runs Azure CLI commands in the active subscription. The leading "az" is optional.
+
+  group list                    list resource groups
+  vm list -d                    list VMs with power state
+  account show                  who am I
+
+Reads (list, show, …) run at once. Commands that change Azure ask "yes" first and are audited.
 
 Keys:  Enter run · Shift+Enter or trailing \\ new line · ↑/↓ history
        Ctrl+L clear · Ctrl+C cancel line
@@ -68,6 +80,8 @@ export const TerminalDialog = ({
   const [historyIndex, setHistoryIndex] = useState(-1);
   const [awaitingConfirm, setAwaitingConfirm] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const bin = context.provider === 'azure' ? 'az' : 'aws';
+  const cliName = context.provider === 'azure' ? 'Azure CLI' : 'AWS CLI';
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -119,7 +133,7 @@ export const TerminalDialog = ({
   };
 
   const editCommand = (command: string) => {
-    setInput(command.replace(/^aws\s+/, ''));
+    setInput(command.replace(/^(aws|az)\s+/, ''));
     setHistoryIndex(-1);
     inputRef.current?.focus();
   };
@@ -166,7 +180,9 @@ export const TerminalDialog = ({
     if (value === 'help' || value === 'history') {
       const text =
         value === 'help'
-          ? HELP_TEXT
+          ? bin === 'az'
+            ? AZURE_HELP
+            : AWS_HELP
           : history
               .slice()
               .reverse()
@@ -185,7 +201,7 @@ export const TerminalDialog = ({
           id: nextLineId++,
           command: value,
           local: true,
-          error: `command not found: ${word}\nThis is an AWS CLI terminal, not a shell. Try "help".`,
+          error: `command not found: ${word}\nThis is an ${cliName} terminal, not a shell. Try "help".`,
         },
       ]);
       return;
@@ -228,7 +244,7 @@ export const TerminalDialog = ({
   return (
     <AppDialog
       title={`Terminal · ${title}`}
-      description="Runs aws commands in the active account. Reads run at once; changes ask for confirmation and are audited."
+      description={`Runs ${bin} commands in the active account. Reads run at once; changes ask for confirmation and are audited.`}
       onClose={onClose}
       className="sm:max-w-4xl"
     >
@@ -254,17 +270,18 @@ export const TerminalDialog = ({
           <span className="size-2.5 rounded-full bg-warning" />
           <span className="size-2.5 rounded-full bg-success" />
           <span className="ml-2 text-muted-foreground">
-            aws — {context.region}
+            {bin} — {context.region}
           </span>
         </div>
         <div className="h-96 space-y-1 overflow-y-auto p-3 leading-5">
           <div className="text-muted-foreground">
-            AWS CLI terminal · {context.region}. Type "help" for commands.
+            {cliName} terminal · {context.region}. Type "help" for commands.
           </div>
           {lines.map((line) => (
             <TerminalEntry
               key={line.id}
               line={line}
+              bin={bin}
               prompt={`${context.region} $`}
               onEdit={() => editCommand(line.command)}
             />
@@ -276,7 +293,7 @@ export const TerminalDialog = ({
               {awaitingConfirm ? 'Run it? (yes/no)' : `${context.region} $`}
             </span>
             {!awaitingConfirm && (
-              <span className="shrink-0 text-muted-foreground">aws</span>
+              <span className="shrink-0 text-muted-foreground">{bin}</span>
             )}
             <textarea
               ref={inputRef}
@@ -295,7 +312,7 @@ export const TerminalDialog = ({
       {localExtras.length > 0 && (
         <div className="space-y-1.5">
           <div className="text-xs text-muted-foreground">
-            On your machine (uses your own AWS profile or key, never the app's)
+            On your machine (uses your own {cliName} login, never the app's)
           </div>
           <div className="flex flex-wrap gap-1.5">
             {localExtras.map((s) => (

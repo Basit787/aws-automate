@@ -70,8 +70,8 @@ export const ChatDrawer = ({ onClose }: ChatDrawerProps) => {
         {items.length === 0 && (
           <div className="space-y-2">
             <p className="text-sm text-muted-foreground">
-              Ask in plain words. Anything that changes AWS is shown as a plan
-              with the exact commands, and runs only when you approve it.
+              Ask in plain words. Anything that changes the cloud is shown as a
+              plan with the exact commands, and runs only when you approve it.
             </p>
             {suggestions.map((s) => (
               <Button

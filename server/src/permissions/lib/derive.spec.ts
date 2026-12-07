@@ -45,7 +45,7 @@ describe('derivePermissionMap', () => {
   });
 
   it('catalog covers every IAM action a built-in action needs', () => {
-    const known = new Set(allCatalogActions());
+    const known = new Set([...allCatalogActions(), ...allCatalogActions('azure')]);
     const missing = ALL_ACTIONS.flatMap((a) => a.iamActions).filter((a) => !known.has(a));
     expect(missing).toEqual([]);
   });

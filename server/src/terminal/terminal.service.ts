@@ -2,10 +2,15 @@ import { mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Injectable } from '@nestjs/common';
+import {
+  azCommandKind,
+  validateAzRawArgs,
+} from '../actions/definitions/azure/fallback.js';
 import { validateRawArgs } from '../actions/definitions/fallback.js';
 import { AuditRepository } from '../actions/repositories/audit.repository.js';
 import { ActionError } from '../actions/types.js';
 import { CliRunner } from '../aws/cli-runner.js';
+import { providerOf } from '../aws/types.js';
 import { VaultService } from '../vault/vault.service.js';
 import {
   assertSafeLocalPaths,
@@ -35,9 +40,14 @@ export class TerminalService {
   async run(input: RunCommandInput): Promise<RunCommandResponse> {
     try {
       const account = this.vault.activeAccount();
-      const args = splitCommandLine(input.command.trim());
+      const bin = providerOf(account) === 'azure' ? 'az' : 'aws';
+      const args = splitCommandLine(input.command.trim(), bin);
       try {
-        validateRawArgs(args);
+        if (bin === 'az') {
+          validateAzRawArgs(args);
+        } else {
+          validateRawArgs(args);
+        }
       } catch (error) {
         if (
           error instanceof ActionError &&
@@ -49,9 +59,9 @@ export class TerminalService {
         }
         throw error;
       }
-      assertSafeLocalPaths(args);
-      const kind = commandKind(args);
-      const command = ['aws', ...args].join(' ');
+      assertSafeLocalPaths(args, bin);
+      const kind = bin === 'az' ? azCommandKind(args) : commandKind(args);
+      const command = [bin, ...args].join(' ');
       if (kind === 'write' && !input.confirm) {
         return {
           status: 'needs_confirmation',
@@ -61,7 +71,7 @@ export class TerminalService {
         };
       }
       const res = await this.cli.run(
-        { bin: 'aws', args, raw: true, cwd: this.workDir, timeoutMs: 120_000 },
+        { bin, args, raw: true, cwd: this.workDir, timeoutMs: 120_000 },
         this.vault.secretsFor(account.id),
       );
       if (kind === 'write') {
@@ -71,7 +81,7 @@ export class TerminalService {
           actionId: 'terminal',
           planTitle: 'Terminal command',
           stepId: 'terminal',
-          cmd: ['aws', ...args],
+          cmd: [bin, ...args],
           exitCode: res.exitCode,
         });
       }

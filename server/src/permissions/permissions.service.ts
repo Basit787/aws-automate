@@ -1,12 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { CliRunner } from '../aws/cli-runner.js';
-import type { Secrets } from '../aws/types.js';
+import { type Secrets, providerOf } from '../aws/types.js';
 import { VaultService } from '../vault/vault.service.js';
 import {
   CATALOG,
-  SERVICE_IDS,
   type ServiceId,
   allCatalogActions,
+  servicesFor,
 } from './catalog.js';
 import {
   type PermissionMap,
@@ -98,8 +98,11 @@ export class PermissionsService {
     const identity =
       this.vault.identityFor(accountId) ??
       (await this.vault.validateKeys(secrets));
+    const provider = providerOf(secrets);
+    const serviceIds = servicesFor(provider);
     if (identity.type === 'root') {
       return derivePermissionMap({
+        provider,
         identity,
         source: 'root',
         actionDecisions: {},
@@ -108,30 +111,31 @@ export class PermissionsService {
     }
     let decisions: Record<string, RawDecision>;
     try {
-      decisions = await this.simulate(
-        identity.arn,
-        allCatalogActions(),
-        secrets,
-      );
+      decisions =
+        provider === 'azure'
+          ? await this.rbac(allCatalogActions(provider), secrets)
+          : await this.simulate(identity.arn, allCatalogActions(), secrets);
     } catch (e) {
       if (!(e instanceof SimulateDeniedError)) {
         throw e;
       }
-      const probes = await this.probe(SERVICE_IDS, secrets);
+      const probes = await this.probe(serviceIds, secrets);
       return derivePermissionMap({
+        provider,
         identity,
         source: 'probed',
         actionDecisions: {},
         probes,
       });
     }
-    const needProbe = SERVICE_IDS.filter((s) =>
+    const needProbe = serviceIds.filter((s) =>
       Object.values(CATALOG[s].levels)
         .flat()
         .some((a) => decisions[a] === 'implicitDeny'),
     );
     const probes = await this.probe(needProbe, secrets);
     return derivePermissionMap({
+      provider,
       identity,
       source: 'simulated',
       actionDecisions: decisions,
@@ -190,6 +194,127 @@ export class PermissionsService {
     return out;
   }
 
+  /**
+   * Azure has no policy simulator: read the service principal's role assignments and
+   * evaluate each role's actions/notActions. Roles granted only below the subscription
+   * (a resource group or resource) count as implicitDeny, so derive() probes them like
+   * resource-scoped AWS policies.
+   */
+  private async rbac(
+    actions: string[],
+    secrets: Secrets,
+  ): Promise<Record<string, RawDecision>> {
+    const denied = (stderr: string) =>
+      /AuthorizationFailed|does not have authorization|Insufficient privileges|Forbidden/i.test(
+        stderr,
+      );
+    // the token's oid claim is the principal's object ID; looking it up in Entra ID would need Graph permissions
+    const token = await this.cli.run(
+      { bin: 'az', args: ['account', 'get-access-token'] },
+      secrets,
+    );
+    const jwt = (token.json as { accessToken?: string } | undefined)
+      ?.accessToken;
+    if (token.exitCode !== 0 || !jwt) {
+      throw new Error(`Permission check failed: ${token.stderr.trim()}`);
+    }
+    let oid: string;
+    try {
+      oid = (
+        JSON.parse(
+          Buffer.from(jwt.split('.')[1], 'base64url').toString('utf8'),
+        ) as { oid: string }
+      ).oid;
+    } catch {
+      throw new Error('Permission check failed: unreadable access token');
+    }
+    const list = await this.cli.run(
+      {
+        bin: 'az',
+        args: [
+          'role',
+          'assignment',
+          'list',
+          '--assignee',
+          oid,
+          '--all',
+          '--include-inherited',
+          '--fill-principal-name',
+          'false',
+        ],
+        timeoutMs: 60_000,
+      },
+      secrets,
+    );
+    if (list.exitCode !== 0) {
+      if (denied(list.stderr)) throw new SimulateDeniedError(list.stderr);
+      throw new Error(`Permission check failed: ${list.stderr.trim()}`);
+    }
+    const assignments =
+      (list.json as { roleDefinitionId?: string; scope?: string }[]) ?? [];
+    const subscription = `/subscriptions/${secrets.subscriptionId ?? ''}`.toLowerCase();
+    const roleIds = [
+      ...new Set(
+        assignments
+          .map((a) => a.roleDefinitionId?.split('/').pop())
+          .filter((id): id is string => !!id),
+      ),
+    ];
+    const roles = new Map<string, { actions: RegExp[]; notActions: RegExp[] }[]>();
+    await Promise.all(
+      roleIds.map(async (id) => {
+        const res = await this.cli.run(
+          {
+            bin: 'az',
+            args: ['role', 'definition', 'list', '--name', id, '--scope', subscription],
+          },
+          secrets,
+        );
+        if (res.exitCode !== 0) {
+          if (denied(res.stderr)) throw new SimulateDeniedError(res.stderr);
+          throw new Error(`Permission check failed: ${res.stderr.trim()}`);
+        }
+        const defs =
+          (res.json as {
+            permissions?: { actions?: string[]; notActions?: string[] }[];
+          }[]) ?? [];
+        roles.set(
+          id,
+          defs.flatMap((d) =>
+            (d.permissions ?? []).map((p) => ({
+              actions: (p.actions ?? []).map(toPattern),
+              notActions: (p.notActions ?? []).map(toPattern),
+            })),
+          ),
+        );
+      }),
+    );
+    const grants = assignments.map((a) => {
+      const scope = (a.scope ?? '').toLowerCase();
+      return {
+        whole:
+          scope === '/' ||
+          scope === subscription ||
+          scope.startsWith('/providers/microsoft.management/managementgroups/'),
+        blocks: roles.get(a.roleDefinitionId?.split('/').pop() ?? '') ?? [],
+      };
+    });
+    const out: Record<string, RawDecision> = {};
+    for (const action of actions) {
+      const ok = grants.some(
+        (g) =>
+          g.whole &&
+          g.blocks.some(
+            (b) =>
+              b.actions.some((r) => r.test(action)) &&
+              !b.notActions.some((r) => r.test(action)),
+          ),
+      );
+      out[action] = ok ? 'allowed' : 'implicitDeny';
+    }
+    return out;
+  }
+
   private async probe(
     services: ServiceId[],
     secrets: Secrets,
@@ -197,7 +322,11 @@ export class PermissionsService {
     const entries = await Promise.all(
       services.map(async (s) => {
         const res = await this.cli.run(
-          { bin: 'aws', args: CATALOG[s].probe, timeoutMs: 20_000 },
+          {
+            bin: providerOf(secrets) === 'azure' ? 'az' : 'aws',
+            args: CATALOG[s].probe,
+            timeoutMs: providerOf(secrets) === 'azure' ? 60_000 : 20_000,
+          },
           secrets,
         );
         return [s, res.exitCode === 0] as const;
@@ -205,6 +334,12 @@ export class PermissionsService {
     );
     return Object.fromEntries(entries);
   }
+}
+
+// RBAC action patterns use * wildcards (e.g. Microsoft.Storage/* or */read) and match case-insensitively
+function toPattern(action: string): RegExp {
+  const escaped = action.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
+  return new RegExp(`^${escaped}$`, 'i');
 }
 
 function normalize(d: string): RawDecision {

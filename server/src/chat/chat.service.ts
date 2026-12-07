@@ -352,7 +352,7 @@ export class ChatService {
           results.push(
             toolResult(
               call,
-              `Not allowed by the user's IAM permissions. Missing: ${missing.join(', ')}`,
+              `Not allowed by the user's cloud permissions. Missing: ${missing.join(', ')}`,
               true,
             ),
           );

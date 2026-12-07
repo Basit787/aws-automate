@@ -1,3 +1,5 @@
+import type { Provider } from '@/types';
+
 import type { Row } from '../specs/types';
 
 export type CommandSuggestion = {
@@ -12,8 +14,10 @@ export type ResourceCommands = {
 };
 
 export type CommandContext = {
+  provider: Provider;
   region: string;
   endpointUrl: string | null;
+  subscriptionId: string | null;
 };
 
 const q = (value: unknown): string => {
@@ -23,10 +27,202 @@ const q = (value: unknown): string => {
     : `'${text.replace(/'/g, `'\\''`)}'`;
 };
 
+const AZURE_SHOW: Record<string, string> = {
+  'az-storage': 'storage account',
+  'az-vm': 'vm',
+  'az-webapp': 'webapp',
+  'az-functionapp': 'functionapp',
+  'az-containerapp': 'containerapp',
+  'az-aks': 'aks',
+  'az-acr': 'acr',
+  'az-sql': 'sql server',
+  'az-cosmosdb': 'cosmosdb',
+  'az-keyvault': 'keyvault',
+  'az-network': 'network vnet',
+  'az-dns': 'network dns zone',
+  'az-servicebus': 'servicebus namespace',
+};
+
+const azureResourceCommands = (service: string, row: Row): ResourceCommands => {
+  const n = q(row.name);
+  const g = q(row.resourceGroup);
+  const ref = `--name ${n} --resource-group ${g}`;
+  if (service === 'az-resourcegroups') {
+    return {
+      view: `group show --name ${n}`,
+      suggestions: [
+        {
+          label: 'Resources',
+          command: `resource list --resource-group ${n} --output table`,
+        },
+        {
+          label: 'Deployments',
+          command: `deployment group list --resource-group ${n} --output table`,
+        },
+      ],
+      localExtras: [],
+    };
+  }
+  if (service === 'az-vm') {
+    const extras = row.publicIp
+      ? [{ label: 'SSH', command: `ssh azureuser@${row.publicIp}` }]
+      : [];
+    return {
+      view: `vm show ${ref} --show-details`,
+      suggestions: [
+        {
+          label: 'Power state',
+          command: `vm get-instance-view ${ref} --query instanceView.statuses[1].displayStatus`,
+        },
+        {
+          label: 'Open port 80',
+          command: `vm open-port ${ref} --port 80`,
+        },
+        {
+          label: 'Run command',
+          command: `vm run-command invoke ${ref} --command-id RunShellScript --scripts 'uptime'`,
+        },
+      ],
+      localExtras: extras,
+    };
+  }
+  if (service === 'az-storage') {
+    return {
+      view: `storage account show ${ref}`,
+      suggestions: [
+        {
+          label: 'Containers',
+          command: `storage container-rm list --storage-account ${n} --resource-group ${g}`,
+        },
+      ],
+      localExtras: [],
+    };
+  }
+  if (service === 'az-webapp' || service === 'az-functionapp') {
+    const cli = service === 'az-webapp' ? 'webapp' : 'functionapp';
+    return {
+      view: `${cli} show ${ref}`,
+      suggestions: [
+        {
+          label: 'App settings',
+          command: `${cli} config appsettings list ${ref}`,
+        },
+      ],
+      localExtras: [
+        { label: 'Stream logs', command: `az webapp log tail ${ref}` },
+      ],
+    };
+  }
+  if (service === 'az-containerapp') {
+    return {
+      view: `containerapp show ${ref}`,
+      suggestions: [
+        {
+          label: 'Revisions',
+          command: `containerapp revision list ${ref} --output table`,
+        },
+        { label: 'Logs', command: `containerapp logs show ${ref} --tail 50` },
+      ],
+      localExtras: [],
+    };
+  }
+  if (service === 'az-aks') {
+    return {
+      view: `aks show ${ref}`,
+      suggestions: [
+        {
+          label: 'Node pools',
+          command: `aks nodepool list --cluster-name ${n} --resource-group ${g} --output table`,
+        },
+      ],
+      localExtras: [
+        {
+          label: 'kubectl credentials',
+          command: `az aks get-credentials ${ref}`,
+        },
+      ],
+    };
+  }
+  if (service === 'az-acr') {
+    return {
+      view: `acr show ${ref}`,
+      suggestions: [
+        { label: 'Repositories', command: `acr repository list --name ${n}` },
+      ],
+      localExtras: [
+        { label: 'Docker login', command: `az acr login --name ${n}` },
+      ],
+    };
+  }
+  if (service === 'az-sql') {
+    return {
+      view: `sql server show ${ref}`,
+      suggestions: [
+        {
+          label: 'Databases',
+          command: `sql db list --server ${n} --resource-group ${g} --output table`,
+        },
+        {
+          label: 'Firewall rules',
+          command: `sql server firewall-rule list --server ${n} --resource-group ${g}`,
+        },
+      ],
+      localExtras: [],
+    };
+  }
+  if (service === 'az-dns') {
+    return {
+      view: `network dns zone show ${ref}`,
+      suggestions: [
+        {
+          label: 'Records',
+          command: `network dns record-set list --zone-name ${n} --resource-group ${g} --output table`,
+        },
+      ],
+      localExtras: [],
+    };
+  }
+  if (service === 'az-servicebus') {
+    return {
+      view: `servicebus namespace show ${ref}`,
+      suggestions: [
+        {
+          label: 'Queues',
+          command: `servicebus queue list --namespace-name ${n} --resource-group ${g} --output table`,
+        },
+      ],
+      localExtras: [],
+    };
+  }
+  if (service === 'az-keyvault') {
+    return {
+      view: `keyvault show ${ref}`,
+      suggestions: [
+        {
+          label: 'Secret names',
+          command: `keyvault secret list --vault-name ${n} --query [].name`,
+        },
+      ],
+      localExtras: [],
+    };
+  }
+  if (AZURE_SHOW[service]) {
+    return {
+      view: `${AZURE_SHOW[service]} show ${ref}`,
+      suggestions: [],
+      localExtras: [],
+    };
+  }
+  return { view: 'account show', suggestions: [], localExtras: [] };
+};
+
 export const resourceCommands = (
   service: string,
   row: Row,
 ): ResourceCommands => {
+  if (service.startsWith('az-')) {
+    return azureResourceCommands(service, row);
+  }
   if (service === 's3') {
     const b = q(row.name);
     return {
@@ -358,6 +554,49 @@ export const resourceCommands = (
 };
 
 export const serviceCommands: Record<string, CommandSuggestion[]> = {
+  'az-resourcegroups': [
+    { label: 'All resources', command: 'resource list --output table' },
+  ],
+  'az-storage': [
+    { label: 'Usage', command: 'storage account show-usage --location eastus' },
+  ],
+  'az-vm': [
+    {
+      label: 'Sizes',
+      command: 'vm list-sizes --location eastus --output table',
+    },
+    { label: 'Images', command: 'vm image list --output table' },
+  ],
+  'az-webapp': [
+    { label: 'Runtimes', command: 'webapp list-runtimes --os linux' },
+    { label: 'Plans', command: 'appservice plan list --output table' },
+  ],
+  'az-containerapp': [
+    { label: 'Environments', command: 'containerapp env list --output table' },
+  ],
+  'az-aks': [
+    {
+      label: 'Versions',
+      command: 'aks get-versions --location eastus --output table',
+    },
+  ],
+  'az-network': [
+    { label: 'Public IPs', command: 'network public-ip list --output table' },
+    { label: 'NSGs', command: 'network nsg list --output table' },
+  ],
+  'az-monitor': [
+    {
+      label: 'Metric alerts',
+      command: 'monitor metrics alert list --output table',
+    },
+  ],
+  'az-rbac': [
+    {
+      label: 'Role definitions',
+      command:
+        "role definition list --custom-role-only false --query '[].roleName'",
+    },
+  ],
   s3: [{ label: 'Create bucket', command: 's3 mb s3://my-new-bucket' }],
   ec2: [{ label: 'Key pairs', command: 'ec2 describe-key-pairs' }],
   lambda: [{ label: 'Account limits', command: 'lambda get-account-settings' }],
@@ -412,6 +651,9 @@ export const toLocalCommand = (
   command: string,
   ctx: CommandContext,
 ): string => {
+  if (ctx.provider === 'azure') {
+    return `az ${command}${ctx.subscriptionId ? ` --subscription ${ctx.subscriptionId}` : ''}`;
+  }
   const endpoint = ctx.endpointUrl
     ? ` --endpoint-url ${ctx.endpointUrl.replace('host.docker.internal', 'localhost')}`
     : '';

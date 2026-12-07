@@ -24,7 +24,7 @@ export const RemoveAccountDialog = ({
     <AppDialog title={`Remove ${account.name}?`} onClose={onClose}>
       <AppAlert tone="destructive">
         This deletes the stored keys for {account.name} from this machine.
-        Nothing in the AWS account itself changes.
+        Nothing in the cloud account itself changes.
       </AppAlert>
       <div className="flex justify-end gap-2">
         <Button variant="outline" onClick={onClose}>

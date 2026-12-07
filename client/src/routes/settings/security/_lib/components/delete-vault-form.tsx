@@ -21,8 +21,8 @@ export const DeleteVaultForm = () => {
   return (
     <AppCard title="Delete stored keys" contentClassName="space-y-3">
       <AppAlert tone="destructive">
-        This deletes the encrypted key file from this machine. Your AWS account
-        is not touched. You'll go back to setup.
+        This deletes the encrypted key file from this machine. Your cloud
+        account is not touched. You'll go back to setup.
       </AppAlert>
       <DynamicForm
         fields={fields}

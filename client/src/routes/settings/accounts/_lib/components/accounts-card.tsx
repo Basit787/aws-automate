@@ -29,7 +29,7 @@ const columns: TableColumn<AccountView>[] = [
   },
   {
     key: 'account',
-    header: 'AWS account',
+    header: 'Account / subscription',
     cell: (a) => a.identity?.account ?? 'keys invalid',
   },
   { key: 'maskedKeyId', header: 'Key' },
@@ -68,7 +68,7 @@ export const AccountsCard = ({ accounts }: AccountsCardProps) => {
 
   return (
     <AppCard
-      title="AWS accounts"
+      title="Cloud accounts"
       description="Plans always run in the account they were prepared for."
       action={
         <Button asChild size="sm">

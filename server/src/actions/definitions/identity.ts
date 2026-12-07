@@ -8,7 +8,8 @@ export const identityActions: Action[] = [
     level: 'view',
     mutating: false,
     alwaysAvailable: true,
-    description: 'Return what the stored AWS keys are allowed to do, per service (view/create/edit/delete).',
+    provider: 'any',
+    description: 'Return what the stored cloud credentials are allowed to do, per service (view/create/edit/delete).',
     inputSchema: z.object({}),
     iamActions: [],
     async read(_input, ctx) {
@@ -21,7 +22,8 @@ export const identityActions: Action[] = [
     level: 'view',
     mutating: false,
     alwaysAvailable: true,
-    description: 'Return the AWS account, identity ARN, masked access key and current region.',
+    provider: 'any',
+    description: 'Return the cloud (aws or azure), account or subscription, identity, masked key or client ID and current region.',
     inputSchema: z.object({}),
     iamActions: [],
     async read(_input, ctx) {

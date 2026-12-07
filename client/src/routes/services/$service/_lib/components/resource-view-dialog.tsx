@@ -43,7 +43,7 @@ export const ResourceViewDialog = ({
   return (
     <AppDialog
       title={title}
-      description="Summary and full details from AWS"
+      description={`Summary and full details from ${context.provider === 'azure' ? 'Azure' : 'AWS'}`}
       onClose={onClose}
       className="sm:max-w-3xl"
     >

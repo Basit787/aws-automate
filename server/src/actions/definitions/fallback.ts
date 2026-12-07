@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import { CATALOG } from '../../permissions/catalog.js';
+import { servicesFor } from '../../permissions/catalog.js';
 import { type Action, ActionError } from '../types.js';
 
 const KNOWN_SERVICES = new Set([
-  ...Object.keys(CATALOG),
+  ...servicesFor('aws'),
   's3api',
   'ssm',
   'logs',
@@ -128,6 +128,7 @@ export const fallbackAction: Action<{ args: string[]; reason: string }> = {
   level: 'view',
   mutating: true,
   alwaysAvailable: true,
+  provider: 'aws',
   description:
     'Fallback: run any AWS CLI command not covered by a built-in tool. args excludes the leading "aws" (e.g. ["dynamodb","list-tables"]). Always needs user approval. Prefer built-in tools.',
   inputSchema: z.object({

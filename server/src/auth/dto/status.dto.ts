@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { PROVIDERS, type Provider } from '../../aws/types.js';
 import { AccountDto, IdentityDto } from '../../vault/dto/status.dto.js';
 import type { AppState, AppUser, StatusResponse } from '../types/auth.types.js';
 
@@ -25,6 +26,9 @@ export class StatusDto implements StatusResponse {
 
   @ApiPropertyOptional()
   accountName?: string;
+
+  @ApiPropertyOptional({ enum: PROVIDERS })
+  provider?: Provider;
 
   @ApiPropertyOptional({ type: IdentityDto, nullable: true })
   identity?: IdentityDto | null;

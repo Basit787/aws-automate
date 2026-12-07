@@ -41,6 +41,9 @@ export class AccountsController {
   async add(@Body() body: AddAccountDto): Promise<VaultStateDto> {
     try {
       const { identity } = await this.vault.addAccount({
+        provider: body.provider,
+        tenantId: body.tenantId?.trim(),
+        subscriptionId: body.subscriptionId?.trim(),
         name: body.name.trim(),
         accessKeyId: body.accessKeyId.trim(),
         secretAccessKey: body.secretAccessKey.trim(),

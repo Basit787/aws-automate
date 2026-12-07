@@ -1,4 +1,4 @@
-import type { Secrets } from '../../aws/types.js';
+import type { Provider, Secrets } from '../../aws/types.js';
 
 export type VaultState = 'setup' | 'locked' | 'unlocked';
 
@@ -29,6 +29,9 @@ export type VaultEvent = {
 export type AccountView = {
   id: string;
   name: string;
+  provider: Provider;
+  tenantId: string | null;
+  subscriptionId: string | null;
   maskedKeyId: string;
   region: string;
   endpointUrl: string | null;
@@ -37,6 +40,12 @@ export type AccountView = {
 };
 
 export type AddAccountInput = {
+  /** defaults to aws */
+  provider?: Provider;
+  /** Azure: directory (tenant) ID */
+  tenantId?: string;
+  /** Azure: subscription ID */
+  subscriptionId?: string;
   name: string;
   accessKeyId: string;
   secretAccessKey: string;
@@ -58,6 +67,7 @@ export type ReplaceKeysInput = {
 export type VaultStateResponse = {
   activeAccountId: string;
   accountName: string;
+  provider: Provider;
   identity: IdentityView | null;
   maskedKeyId: string;
   region: string;

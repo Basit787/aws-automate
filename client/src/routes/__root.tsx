@@ -44,10 +44,11 @@ function RootComponent() {
   });
   const [isChatOpen, setIsChatOpen] = useState(false);
 
+  const isDocs = pathname === '/docs' || pathname.startsWith('/docs/');
   const isAllowed = status
     ? status.state === 'unlocked'
       ? !gatePaths.includes(pathname)
-      : allowedPaths[status.state].includes(pathname)
+      : isDocs || allowedPaths[status.state].includes(pathname)
     : false;
 
   useEffect(() => {

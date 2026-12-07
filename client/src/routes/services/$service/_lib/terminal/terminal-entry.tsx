@@ -17,21 +17,27 @@ export type TerminalLine = {
 
 type TerminalEntryProps = {
   line: TerminalLine;
+  bin: 'aws' | 'az';
   prompt: string;
   onEdit?: () => void;
 };
 
-export const TerminalEntry = ({ line, prompt, onEdit }: TerminalEntryProps) => {
+export const TerminalEntry = ({
+  line,
+  bin,
+  prompt,
+  onEdit,
+}: TerminalEntryProps) => {
   const command =
-    line.reply || line.local || !line.command.startsWith('aws ')
+    line.reply || line.local || !line.command.startsWith(`${bin} `)
       ? line.command
-      : line.command.slice(4);
+      : line.command.slice(bin.length + 1);
   const isError = !!line.error || line.result?.status === 'error';
   const output =
     line.text ??
     line.error ??
     (line.result?.status === 'needs_confirmation'
-      ? `This changes AWS in ${line.result.accountName}.`
+      ? `This changes ${bin === 'az' ? 'Azure' : 'AWS'} in ${line.result.accountName}.`
       : line.result?.output);
 
   return (
@@ -43,7 +49,7 @@ export const TerminalEntry = ({ line, prompt, onEdit }: TerminalEntryProps) => {
           {line.reply ? 'Run it? (yes/no)' : prompt}
         </span>
         {!line.reply && !line.local && (
-          <span className="shrink-0 text-muted-foreground">aws</span>
+          <span className="shrink-0 text-muted-foreground">{bin}</span>
         )}
         <span className="min-w-0 flex-1 break-all whitespace-pre-wrap">
           {command}

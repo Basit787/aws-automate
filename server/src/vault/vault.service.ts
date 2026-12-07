@@ -5,8 +5,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { CliRunner } from '../aws/cli-runner.js';
-import type { Identity, Secrets } from '../aws/types.js';
-import { MIN_PASSWORD } from './dto/validation.js';
+import { type Identity, type Secrets, providerOf } from '../aws/types.js';
+import { MIN_PASSWORD, accountInputError } from './dto/validation.js';
 import { VaultRepository } from './repositories/vault.repository.js';
 import type {
   AddAccountInput,
@@ -32,6 +32,9 @@ export const TEMP_KEY_MESSAGE =
 type Listener = (event: VaultEvent) => void | Promise<void>;
 
 const toSecrets = (a: StoredAccount): Secrets => ({
+  ...(a.provider === 'azure'
+    ? { provider: a.provider, tenantId: a.tenantId, subscriptionId: a.subscriptionId }
+    : {}),
   accessKeyId: a.accessKeyId,
   secretAccessKey: a.secretAccessKey,
   region: a.region,
@@ -143,8 +146,34 @@ export class VaultService {
     return this.identities.get(accountId) ?? null;
   }
 
+  private async validateAzure(secrets: Secrets): Promise<Identity> {
+    const res = await this.cli.run(
+      { bin: 'az', args: ['account', 'show'], timeoutMs: 60_000 },
+      secrets,
+    );
+    if (res.exitCode !== 0) {
+      if (res.timedOut || /Max retries|Connection|timed out/i.test(res.stderr)) {
+        throw new BadRequestException({
+          error: 'Could not reach Azure from the server. Check the server has internet access.',
+        });
+      }
+      throw new BadRequestException({
+        error: `Azure rejected these credentials: ${res.stderr.trim() || 'unknown error'}`,
+      });
+    }
+    const out = res.json as { id: string; name?: string; user?: { name?: string } };
+    return {
+      account: out.id,
+      arn: `${out.user?.name ?? secrets.accessKeyId} @ ${out.name ?? out.id}`,
+      type: 'user',
+    };
+  }
+
   async validateKeys(secrets: Secrets): Promise<Identity> {
     try {
+      if (providerOf(secrets) === 'azure') {
+        return await this.validateAzure(secrets);
+      }
       if (secrets.accessKeyId.startsWith('ASIA')) {
         throw new BadRequestException({ error: TEMP_KEY_MESSAGE });
       }
@@ -296,8 +325,30 @@ export class VaultService {
           error: 'Access key ID and secret are required',
         });
       }
+      const provider = input.provider ?? 'aws';
+      const invalid = accountInputError(provider, input);
+      if (invalid) {
+        throw new BadRequestException({ error: invalid });
+      }
+      if (provider === 'azure' && (!input.tenantId || !input.subscriptionId)) {
+        throw new BadRequestException({
+          error: 'Tenant ID and subscription ID are required for Azure',
+        });
+      }
       this.assertUniqueKey(input.accessKeyId, input.endpointUrl);
-      const account: StoredAccount = { id: randomUUID(), ...input };
+      const account: StoredAccount =
+        provider === 'azure'
+          ? {
+              id: randomUUID(),
+              provider,
+              name: input.name,
+              tenantId: input.tenantId,
+              subscriptionId: input.subscriptionId,
+              accessKeyId: input.accessKeyId,
+              secretAccessKey: input.secretAccessKey,
+              region: input.region,
+            }
+          : { id: randomUUID(), ...input };
       const identity = await this.validateKeys(toSecrets(account));
       const isFirst = contents.accounts.length === 0;
       const next = {
@@ -321,6 +372,13 @@ export class VaultService {
     try {
       const contents = this.unlocked();
       const current = this.account(id);
+      const invalid = accountInputError(providerOf(current), { region: input.region });
+      if (invalid) {
+        throw new BadRequestException({ error: invalid });
+      }
+      if (providerOf(current) === 'azure' && input.endpointUrl) {
+        throw new BadRequestException({ error: 'Endpoint URLs are only for AWS emulators' });
+      }
       const updated: StoredAccount = {
         ...current,
         ...(input.name ? { name: input.name } : {}),
@@ -355,6 +413,10 @@ export class VaultService {
     try {
       const contents = this.unlocked();
       const current = this.account(id);
+      const invalid = accountInputError(providerOf(current), { accessKeyId });
+      if (invalid) {
+        throw new BadRequestException({ error: invalid });
+      }
       this.assertUniqueKey(accessKeyId, current.endpointUrl, id);
       const updated = { ...current, accessKeyId, secretAccessKey };
       const identity = await this.validateKeys(toSecrets(updated));

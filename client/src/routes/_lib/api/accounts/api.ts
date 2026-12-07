@@ -1,8 +1,11 @@
 import { api } from '@/lib/api-client';
 import { toApiError } from '@/lib/api-error';
-import type { VaultState } from '@/types';
+import type { Provider, VaultState } from '@/types';
 
 export type AddAccountInput = {
+  provider: Provider;
+  tenantId?: string;
+  subscriptionId?: string;
   name: string;
   accessKeyId: string;
   secretAccessKey: string;

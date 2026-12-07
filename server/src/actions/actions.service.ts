@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { CliRunner } from '../aws/cli-runner.js';
-import { maskKeyId } from '../aws/types.js';
+import { maskKeyId, providerOf } from '../aws/types.js';
 import { CATALOG, type ServiceId } from '../permissions/catalog.js';
 import { summarizePermissions } from '../permissions/lib/derive.js';
 import { PermissionsService } from '../permissions/permissions.service.js';
@@ -46,7 +46,9 @@ export class ActionsService {
     const identity = this.vault.identityFor(id);
     return {
       run: (cmd) => this.cli.run(cmd, secrets),
+      provider: providerOf(secrets),
       region: secrets.region,
+      subscriptionId: secrets.subscriptionId,
       account: identity?.account ?? '',
       endpointUrl: secrets.endpointUrl,
       emulatorRegistry:
@@ -59,12 +61,16 @@ export class ActionsService {
             : 'Permissions have not been checked yet.';
         },
         whoami: () => ({
+          cloud: providerOf(secrets),
           accountName: this.vault.account(id).name,
           account: identity?.account,
           arn: identity?.arn,
           type: identity?.type,
           accessKey: maskKeyId(secrets.accessKeyId),
           region: secrets.region,
+          ...(secrets.subscriptionId
+            ? { subscriptionId: secrets.subscriptionId, tenantId: secrets.tenantId }
+            : {}),
         }),
       },
     };

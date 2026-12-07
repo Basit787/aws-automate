@@ -9,17 +9,32 @@ export const AccountDetailsDialog = ({
   account,
   onClose,
 }: AccountDetailsDialogProps) => {
-  const rows = [
-    { label: 'Name', value: account.name },
-    {
-      label: 'AWS account',
-      value: account.identity?.account ?? 'keys invalid',
-    },
-    { label: 'Identity', value: account.identity?.arn ?? '-' },
-    { label: 'Access key', value: account.maskedKeyId },
-    { label: 'Region', value: account.region },
-    { label: 'Endpoint', value: account.endpointUrl ?? 'AWS' },
-  ];
+  const rows =
+    account.provider === 'azure'
+      ? [
+          { label: 'Name', value: account.name },
+          { label: 'Cloud', value: 'Azure' },
+          { label: 'Subscription', value: account.subscriptionId ?? '-' },
+          { label: 'Tenant', value: account.tenantId ?? '-' },
+          {
+            label: 'Identity',
+            value: account.identity?.arn ?? 'credentials invalid',
+          },
+          { label: 'Client ID', value: account.maskedKeyId },
+          { label: 'Location', value: account.region },
+        ]
+      : [
+          { label: 'Name', value: account.name },
+          { label: 'Cloud', value: 'AWS' },
+          {
+            label: 'AWS account',
+            value: account.identity?.account ?? 'keys invalid',
+          },
+          { label: 'Identity', value: account.identity?.arn ?? '-' },
+          { label: 'Access key', value: account.maskedKeyId },
+          { label: 'Region', value: account.region },
+          { label: 'Endpoint', value: account.endpointUrl ?? 'AWS' },
+        ];
 
   return (
     <AppDialog

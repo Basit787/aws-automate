@@ -11,8 +11,8 @@ function NewAccountPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       <PageHeader
-        title="Add an AWS account"
-        description="Real AWS keys, or a local emulator such as Floci with an endpoint URL."
+        title="Add a cloud account"
+        description="AWS keys (or a local emulator such as Floci), or an Azure service principal."
       />
       <AddAccountForm />
     </div>

@@ -44,7 +44,7 @@ function Setup() {
     <div className="mx-auto max-w-md px-4 py-16">
       <AppCard
         title="Create your login"
-        description="One login for this machine. Your password also encrypts the AWS keys you add next."
+        description="One login for this machine. Your password also encrypts the cloud credentials you add next."
       >
         <DynamicForm
           fields={fields}

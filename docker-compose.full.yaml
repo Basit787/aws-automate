@@ -1,6 +1,33 @@
-# Adds Floci (a local AWS emulator) on top of docker-compose.yaml.
+# Development stack on top of docker-compose.yaml: hot-reloading server and client built
+# from Dockerfile.dev with the source bind-mounted, plus Floci (a local AWS emulator).
 # Run with `make full`.
 services:
+  server:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+      target: server-dev
+    environment:
+      DATA_DIR: /app/server/data
+      DOCS_DIR: /app/docs
+      README_PATH: /app/README.md
+    volumes:
+      - ./server:/app/server
+      # keep the image's dependencies instead of the host's
+      - /app/server/node_modules
+      - ./docs:/app/docs:ro
+      - ./README.md:/app/README.md:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+
+  client:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+      target: client-dev
+    volumes:
+      - ./client:/app/client
+      - /app/client/node_modules
+
   # local AWS emulator: add an account with endpoint http://floci:4566 and keys test / test
   floci:
     image: floci/floci:latest

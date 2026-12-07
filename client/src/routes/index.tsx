@@ -36,9 +36,11 @@ function Dashboard() {
       )}
       {map?.source === 'probed' && (
         <AppAlert tone="warning" title="Permissions guessed">
-          Your keys can't read their own policies (missing
-          iam:SimulatePrincipalPolicy). Visible services were confirmed with a
-          read call; buttons marked ⚠ may fail.
+          {map.provider === 'azure'
+            ? "The service principal can't read its role assignments (missing Microsoft.Authorization/roleAssignments/read)."
+            : "Your keys can't read their own policies (missing iam:SimulatePrincipalPolicy)."}{' '}
+          Visible services were confirmed with a read call; buttons marked ⚠ may
+          fail.
         </AppAlert>
       )}
       {error && <AppAlert tone="destructive">{error.message}</AppAlert>}
@@ -68,7 +70,8 @@ function Dashboard() {
           </div>
           <p className="text-xs text-muted-foreground">
             Hidden: {hidden.join(', ') || 'none'}. Permissions are a best
-            estimate; AWS has the final say on every call.
+            estimate; {map.provider === 'azure' ? 'Azure' : 'AWS'} has the final
+            say on every call.
           </p>
         </>
       )}

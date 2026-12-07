@@ -24,8 +24,8 @@ function Onboarding() {
             {name ? `Welcome, ${name}` : 'Welcome'}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Add the first AWS account you want to automate. You can add more
-            later in Settings.
+            Add the first AWS or Azure account you want to automate. You can add
+            more later in Settings.
           </p>
         </div>
         <Button
@@ -39,14 +39,12 @@ function Onboarding() {
         </Button>
       </div>
       <AppAlert tone="info">
-        Use keys from a dedicated IAM user, not your root account. For accurate
-        permission detection, let the user call iam:SimulatePrincipalPolicy on
-        itself.
+        AWS: use keys from a dedicated IAM user, not your root account, and let
+        it call iam:SimulatePrincipalPolicy on itself. Azure: use a service
+        principal with a role on the subscription (Reader lets the app detect
+        permissions). See the docs for step-by-step setup.
       </AppAlert>
-      <AddAccountForm
-        title="Your first AWS account"
-        description="We check the keys with AWS, then encrypt them with your password."
-      />
+      <AddAccountForm title="Your first cloud account" />
     </div>
   );
 }

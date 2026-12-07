@@ -1,4 +1,4 @@
-import { maskKeyId } from '../../aws/types.js';
+import { maskKeyId, providerOf } from '../../aws/types.js';
 import type { VaultStateDto } from '../dto/status.dto.js';
 import type { AccountView } from '../types/vault.types.js';
 import type { VaultService } from '../vault.service.js';
@@ -7,6 +7,9 @@ export const toAccountViews = (vault: VaultService): AccountView[] =>
   vault.accounts().map((a) => ({
     id: a.id,
     name: a.name,
+    provider: providerOf(a),
+    tenantId: a.tenantId ?? null,
+    subscriptionId: a.subscriptionId ?? null,
     maskedKeyId: maskKeyId(a.accessKeyId),
     region: a.region,
     endpointUrl: a.endpointUrl ?? null,
@@ -19,6 +22,7 @@ export const toVaultStateDto = (vault: VaultService, rootWarning?: boolean): Vau
   return {
     activeAccountId: active.id,
     accountName: active.name,
+    provider: providerOf(active),
     identity: vault.identity(),
     maskedKeyId: maskKeyId(active.accessKeyId),
     region: active.region,

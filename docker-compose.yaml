@@ -19,7 +19,10 @@ services:
     restart: unless-stopped
 
   server:
-    build: ./server
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: server
     env_file:
       - path: ./server/.env
         required: false
@@ -34,6 +37,9 @@ services:
       - "127.0.0.1:3001:3001"
     volumes:
       - ./server/data:/app/data
+      # docs are plain markdown: edits show on /docs without a rebuild
+      - ./docs:/app/docs:ro
+      - ./README.md:/app/README.md:ro
       # lets the GitHub → ECS deploy run `docker build/push` on the host daemon
       - /var/run/docker.sock:/var/run/docker.sock
     extra_hosts:
@@ -45,7 +51,10 @@ services:
     restart: unless-stopped
 
   client:
-    build: ./client
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: client
     environment:
       HOST: 0.0.0.0
       API_TARGET: http://server:3001

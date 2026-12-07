@@ -1,5 +1,6 @@
 import { apigatewaySpec } from './apigateway';
 import { athenaSpec } from './athena';
+import { azureSpecs } from './azure';
 import { cloudfrontSpec } from './cloudfront';
 import { cloudwatchSpec } from './cloudwatch';
 import { dynamodbSpec } from './dynamodb';
@@ -42,4 +43,5 @@ export const SERVICE_SPECS: Record<string, ServiceSpec> = {
   kinesis: kinesisSpec,
   events: eventsSpec,
   ssm: ssmSpec,
+  ...azureSpecs,
 };

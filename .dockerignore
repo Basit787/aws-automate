@@ -1,0 +1,13 @@
+**/node_modules
+**/dist
+**/coverage
+**/.tanstack
+**/.vite
+**/*.log
+**/.DS_Store
+**/*.tsbuildinfo
+server/.env
+server/data
+.git
+.claude
+claude

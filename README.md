@@ -1,104 +1,106 @@
 # aws-automate
 
-A local web app for managing your AWS account. You give it an access key and a
-secret key. It works out what those keys are allowed to do, then gives you:
+A local web app for managing your **AWS** and **Azure** accounts from one place. Google Cloud is next.
 
-- a **dashboard** showing only the services and buttons your keys allow;
-- **several AWS accounts** behind one login: switch the active account from the
-  header, and every plan runs in the account it was prepared for;
-- an **AI chatbot** (a hosted model through the Anthropic API, or a local Ollama model) that turns requests like "create a private bucket for
-  logs" or "deploy github.com/me/app to ECS" into AWS CLI commands.
+You add your cloud credentials once. The app works out what they are allowed to do, then gives you:
 
-Nothing changes in AWS until you approve a plan that lists the exact commands.
+- a **dashboard** that shows only the services and buttons each account allows;
+- **several accounts across clouds** behind one login: switch the active account from the sidebar, and every plan runs in the account it was prepared for;
+- an **AI chat** that turns requests like "create a private storage account for logs" or "deploy github.com/me/app to Container Apps" into real `aws` or `az` CLI commands;
+- a **terminal** per service and per resource, plus built-in **docs** at `/docs`.
+
+Nothing changes in your cloud until you approve a plan that lists the exact commands.
+
+| Cloud | Status | Credentials | CLI |
+| --- | --- | --- | --- |
+| AWS | Supported | IAM user access key | `aws` v2 |
+| Azure | Supported | Service principal (tenant, subscription, client ID, secret) | `az` |
+| Google Cloud | Planned | Service account | `gcloud` |
 
 ## Quick start (Docker)
 
 ```sh
-cp server/.env.example server/.env     # add ANTHROPIC_API_KEY (or use make full for Ollama)
-make up                                # Postgres + server + client (or: docker compose up)
+cp server/.env.example server/.env     # set BETTER_AUTH_SECRET; add ANTHROPIC_API_KEY for the chat
+make up                                # Postgres + server + client
 open http://localhost:3000
 ```
 
-On first launch you create your login (name, email, password) and add the first
-AWS account. Signing in with that password also unlocks the stored keys; add
-more accounts under Settings.
+On first launch you create your login (name, email, password), then add your first AWS or Azure account. Signing in with that password also unlocks the stored credentials.
 
-`make down` stops the stack and `make logs` follows the logs.
+`make logs` follows the logs and `make down` stops the stack.
 
-## Full local stack (`make full`)
-
-`make full` adds **Ollama** (the chatbot runs locally, no Anthropic key needed)
-and **Floci**, a local AWS emulator. To use Floci, add an account with endpoint
-`http://floci:4566` and keys `test` / `test`. Stop any other Floci on port 4566 first.
-  The default model is `qwen2.5:3b` (about 2 GB, downloaded on first start); override it with `OLLAMA_MODEL=… make full`, e.g. `qwen2.5:7b` for better answers if you have the memory.
+### Development stack (`make full`)
 
 ```sh
-make full          # first run downloads the model (several GB)
-make full-logs     # follow logs
-make full-down     # stop
-make full-reset    # stop and delete the database and models
+make full          # hot-reloading server and client + Floci (local AWS emulator)
+make full-logs
+make full-down
+make full-reset    # also deletes the database and Floci data
 ```
 
-On macOS, Ollama (the small `alpine/ollama` image) runs on the CPU (Docker can't use the Apple GPU),
-so replies are slower than native Ollama. The 3B default runs on an M4 Mac mini or
-any recent laptop with about 4 GB free for Docker.
+### Without Docker
 
-Ollama is reachable at `127.0.0.1:11434`.
-
-Both stacks run Postgres (`127.0.0.1:5432`), which stores your login and sessions,
-the encrypted keys of every account, chat history, an audit table of every
-executed AWS write, and permission snapshots. The schema is applied with
-`prisma db push` each time the server starts.
-
-## Running without Docker
-
-You need Node 24, pnpm, Postgres (set `DATABASE_URL` in `server/.env`), and the `aws`, `git` and `docker` CLIs on your PATH.
+You need Node 24, pnpm, Postgres (`DATABASE_URL` in `server/.env`) and the `aws`, `az`, `git` and `docker` CLIs on your PATH.
 
 ```sh
 make install
 cp server/.env.example server/.env
-make dev                               # server :3001, client :3000
+make dev           # server :3001, client :3000
 ```
 
-## How your keys are protected
+## Docker images
 
-- **Encrypted at rest.** All accounts' keys are encrypted together with
-  AES-256-GCM. The encryption key is derived with scrypt from your login
-  password, which is only stored as a Better Auth hash.
-- **Decrypted only in memory.** The keys are decrypted into the server's memory
-  when you sign in. **Lock**, sign-out or a server restart wipes them.
-- **Not exposed to other sites or the network.** The API listens only on
-  `127.0.0.1`, and every call needs a Better Auth session cookie (`HttpOnly`,
-  `SameSite=Strict`).
-- **Never sent back out.** The browser only ever sees the masked key
-  (`AKIA••••WXYZ`). AWS CLI output is scrubbed of keys before it reaches the
-  UI, the logs or the AI model. **The AI never sees your credentials.**
-- **Audited.** Every executed write is appended to `server/data/audit.log`.
+Both Dockerfiles live at the repo root and build from it:
 
-## Recommended IAM setup
+| File | Targets | Used by |
+| --- | --- | --- |
+| `Dockerfile` | `server`, `client` | `docker-compose.yaml` (`make up`) |
+| `Dockerfile.dev` | `server-dev`, `client-dev` | `docker-compose.full.yaml` (`make full`) |
 
-Use a dedicated IAM user, not your root account. Give it only the permissions
-you want the app to use. For accurate permission detection, also allow
-`iam:SimulatePrincipalPolicy` and `iam:GetUser` on the user itself. Without
-them, the app guesses permissions from read-only probe calls and marks
-uncertain buttons with ⚠.
+The server image includes git, the Docker CLI, AWS CLI v2 and the Azure CLI with the `containerapp` extension. See [docs/docker.md](docs/docker.md).
+
+## Documentation
+
+All documentation is plain markdown: this README plus the files in `docs/`. The app renders them at **<http://localhost:3000/docs>**, and edits show up without a rebuild.
+
+- [Getting started](docs/getting-started.md)
+- [AWS](docs/aws.md): IAM user setup, permission detection, services, ECS deploy, Floci
+- [Azure](docs/azure.md): service principal setup, RBAC detection, services, Container Apps deploy
+- [Google Cloud](docs/gcp.md): what is planned
+- [Docker](docs/docker.md): images, stacks, ports
+- [Security](docs/security.md): how credentials are stored and used
+- [Architecture](docs/architecture.md): how the code is laid out and how to add a cloud
+
+API reference (Swagger): <http://localhost:3001/docs>.
+
+## How your credentials are protected
+
+- **Encrypted at rest.** Every account's keys and secrets are encrypted together with AES-256-GCM, using a key derived with scrypt from your login password.
+- **Decrypted only in memory.** **Lock**, sign-out or a server restart wipes them.
+- **Local only.** The API listens on `127.0.0.1` and every call needs a Better Auth session cookie (`HttpOnly`, `SameSite=Strict`).
+- **Never sent back out.** The browser only sees masked keys. CLI output is scrubbed before it reaches the UI, logs or the AI model. **The AI never sees your credentials.**
+- **Audited.** Every executed write is recorded in the audit log.
+
+Details in [docs/security.md](docs/security.md).
+
+## Recommended setup
+
+- **AWS**: a dedicated IAM user (never root keys) with only the policies you need, plus `iam:SimulatePrincipalPolicy` and `iam:GetUser` on itself for accurate permission detection. See [docs/aws.md](docs/aws.md).
+- **Azure**: a dedicated service principal with a role on one subscription (`Reader` for a read-only dashboard, `Contributor` to make changes). See [docs/azure.md](docs/azure.md).
+
+Without permission to read their own policies or role assignments, both clouds fall back to read probes and mark uncertain buttons with ⚠.
 
 ## Docker socket warning
 
-The server container mounts `/var/run/docker.sock` so the GitHub → ECS deploy
-can build and push images on your machine's Docker. That gives the container
-root-level control of your Docker daemon. This is acceptable for a tool only
-you run locally; don't run this stack anywhere shared.
+The server container mounts `/var/run/docker.sock` so the GitHub → ECS deploy can build and push images with your machine's Docker. That gives the container root-level control of your Docker daemon. Fine for a tool only you run locally; don't run this stack anywhere shared.
 
-## Limitations (v1)
+## Limitations
 
-- Single user (one login), local only; many AWS accounts.
-- Permanent IAM user keys only; temporary `ASIA…` keys are rejected.
-- Every service has a page with its resources, a View dialog and a per-resource
-  AWS CLI terminal; built-in forms exist for S3, EC2, Lambda and ECS.
-- GitHub deploy supports public repos with a `Dockerfile` at the root.
-- There is no load balancer, so the deployed app's public IP changes if its
-  task restarts.
+- Single user (one login), local only; any number of AWS and Azure accounts.
+- AWS: permanent IAM user keys only; temporary `ASIA…` keys are rejected. No load balancer for ECS deploys, so the public IP changes when the task restarts.
+- Azure: service principals with a client secret only (no certificates or managed identities). No emulator; Azure accounts always use the real cloud.
+- GitHub deploys support public repos with a `Dockerfile` at the root.
+- Google Cloud is not supported yet.
 
 ## Development
 
@@ -107,5 +109,3 @@ make install   # dependencies for client and server
 make test      # server unit + e2e tests, client tests
 make lint
 ```
-
-API docs (Swagger): http://localhost:3001/docs.

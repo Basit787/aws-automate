@@ -24,7 +24,7 @@ function Unlock() {
     <div className="mx-auto max-w-lg py-10">
       <AppCard
         title="Unlock"
-        description="The server restarted. Enter your password to decrypt your AWS keys into memory."
+        description="The server restarted. Enter your password to decrypt your cloud credentials into memory."
       >
         <DynamicForm
           fields={fields}

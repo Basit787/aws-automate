@@ -18,7 +18,7 @@ down:
 logs:
 	$(COMPOSE) logs -f
 
-# standard stack + Floci
+# dev stack (Dockerfile.dev, hot reload) + Floci
 full:
 	$(COMPOSE_FULL) up -d --build
 	$(URLS)

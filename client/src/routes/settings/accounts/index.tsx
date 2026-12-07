@@ -19,7 +19,7 @@ function AccountsPage() {
   return (
     <div className="mx-auto max-w-4xl space-y-5">
       <PageHeader
-        title="AWS accounts"
+        title="Cloud accounts"
         description="Every account's keys are encrypted with your password."
       />
       <AccountsCard accounts={status.accounts} />

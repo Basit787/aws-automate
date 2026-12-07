@@ -63,8 +63,10 @@ function ServicePage() {
       ? status.accounts.find((a) => a.active)
       : undefined;
   const context: CommandContext = {
+    provider: activeAccount?.provider ?? 'aws',
     region: activeAccount?.region ?? 'us-east-1',
     endpointUrl: activeAccount?.endpointUrl ?? null,
+    subscriptionId: activeAccount?.subscriptionId ?? null,
   };
 
   const stateOf = (s: FormSpec) => {
@@ -103,7 +105,7 @@ function ServicePage() {
     {
       label: 'Terminal',
       icon: SquareTerminalIcon,
-      tooltip: 'Run AWS CLI commands in this account',
+      tooltip: `Run ${context.provider === 'azure' ? 'Azure' : 'AWS'} CLI commands in this account`,
       onClick: () => setDialog({ kind: 'terminal' }),
     },
     ...spec.create.map(
@@ -176,7 +178,10 @@ function ServicePage() {
           columns,
           rows,
           isLoading,
-          emptyText: 'Nothing here yet in this region.',
+          emptyText:
+            context.provider === 'azure'
+              ? 'Nothing here yet in this subscription.'
+              : 'Nothing here yet in this region.',
           getRowId: (row) =>
             spec.columns.map((c) => String(row[c] ?? '')).join('|'),
           actions,

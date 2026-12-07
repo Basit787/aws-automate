@@ -1,10 +1,15 @@
 import type { z } from 'zod';
-import type { CliResult, Command } from '../aws/types.js';
+import type { CliResult, Command, Provider } from '../aws/types.js';
 import type { Level, ServiceId } from '../permissions/catalog.js';
 
 export type ActionCtx = {
   run(cmd: Command): Promise<CliResult>;
+  /** defaults to aws */
+  provider?: Provider;
+  /** AWS region, or Azure location */
   region: string;
+  /** Azure only */
+  subscriptionId?: string;
   account: string;
   /** set when the account points at a local emulator (Floci, LocalStack) */
   endpointUrl?: string;
@@ -53,6 +58,9 @@ type Base<I> = {
   level: Level;
   description: string;
   inputSchema: z.ZodType<I>;
+  /** defaults to the provider of `service`; 'any' for cloud-neutral tools */
+  provider?: Provider | 'any';
+  /** IAM actions (AWS) or RBAC operations (Azure) */
   iamActions: string[];
   /** always offered regardless of permissions */
   alwaysAvailable?: boolean;

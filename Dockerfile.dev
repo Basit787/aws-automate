@@ -1,0 +1,45 @@
+# Development images: source is bind-mounted by docker-compose.full.yaml and both apps hot-reload.
+# Includes everything the full stack needs (AWS CLI, Azure CLI, git, Docker CLI); Floci runs as its own service.
+#   make full   # builds these targets and starts Postgres + server + client + Floci
+
+ARG NODE_IMAGE=node:24-bookworm-slim
+
+FROM ${NODE_IMAGE} AS base
+RUN npm install -g pnpm@12
+
+FROM base AS server-dev
+ARG AWS_CLI_VERSION=2.39.1
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ca-certificates curl git gnupg unzip procps \
+  && install -m 0755 -d /etc/apt/keyrings \
+  && curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc \
+  && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian bookworm stable" > /etc/apt/sources.list.d/docker.list \
+  && curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor -o /etc/apt/keyrings/microsoft.gpg \
+  && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/microsoft.gpg] https://packages.microsoft.com/repos/azure-cli/ bookworm main" > /etc/apt/sources.list.d/azure-cli.list \
+  && apt-get update \
+  && apt-get install -y --no-install-recommends docker-ce-cli docker-buildx-plugin azure-cli \
+  && curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-$(uname -m)-${AWS_CLI_VERSION}.zip" -o /tmp/awscli.zip \
+  && unzip -q /tmp/awscli.zip -d /tmp \
+  && /tmp/aws/install \
+  && rm -rf /tmp/aws /tmp/awscli.zip /var/lib/apt/lists/*
+ENV AZURE_EXTENSION_DIR=/opt/az-extensions
+RUN az extension add --name containerapp --only-show-errors
+WORKDIR /app/server
+COPY server/package.json server/pnpm-lock.yaml server/pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile
+ENV HOST=0.0.0.0 \
+  PORT=3001 \
+  DATA_DIR=/app/server/data \
+  DOCS_DIR=/app/docs \
+  README_PATH=/app/README.md
+EXPOSE 3001
+# deps are installed in the image; the bind-mounted source keeps them through an anonymous node_modules volume
+CMD ["sh", "-c", "pnpm install --frozen-lockfile && pnpm prisma generate && pnpm prisma db push --skip-generate && pnpm start:dev"]
+
+FROM base AS client-dev
+WORKDIR /app/client
+COPY client/package.json client/pnpm-lock.yaml client/pnpm-workspace.yaml client/.npmrc ./
+RUN pnpm install --frozen-lockfile
+ENV HOST=0.0.0.0
+EXPOSE 3000
+CMD ["sh", "-c", "pnpm install --frozen-lockfile && pnpm dev"]

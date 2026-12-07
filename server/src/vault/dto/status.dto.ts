@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { PROVIDERS, type Provider } from '../../aws/types.js';
 import type { AccountView, IdentityType, IdentityView, VaultStateResponse } from '../types/vault.types.js';
 
 export class IdentityDto implements IdentityView {
@@ -18,6 +19,15 @@ export class AccountDto implements AccountView {
 
   @ApiProperty({ example: 'production' })
   name: string;
+
+  @ApiProperty({ enum: PROVIDERS })
+  provider: Provider;
+
+  @ApiPropertyOptional({ nullable: true, description: 'Azure only' })
+  tenantId: string | null;
+
+  @ApiPropertyOptional({ nullable: true, description: 'Azure only' })
+  subscriptionId: string | null;
 
   @ApiProperty({ example: 'AKIA••••WXYZ' })
   maskedKeyId: string;
@@ -41,6 +51,9 @@ export class VaultStateDto implements VaultStateResponse {
 
   @ApiProperty({ example: 'production' })
   accountName: string;
+
+  @ApiProperty({ enum: PROVIDERS })
+  provider: Provider;
 
   @ApiPropertyOptional({ type: IdentityDto, nullable: true })
   identity: IdentityDto | null;

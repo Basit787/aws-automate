@@ -1,4 +1,14 @@
+export type Provider = 'aws' | 'azure';
+
+export const PROVIDERS: Provider[] = ['aws', 'azure'];
+
+/** For Azure, accessKeyId/secretAccessKey hold the service principal's client ID and secret, region the location. */
 export type Secrets = {
+  provider?: Provider;
+  /** Azure only */
+  tenantId?: string;
+  /** Azure only */
+  subscriptionId?: string;
   accessKeyId: string;
   secretAccessKey: string;
   region: string;
@@ -13,12 +23,12 @@ export type Identity = {
 };
 
 export type Command = {
-  bin: 'aws' | 'git' | 'docker';
+  bin: 'aws' | 'az' | 'git' | 'docker';
   args: string[];
   stdin?: string;
   cwd?: string;
   timeoutMs?: number;
-  /** aws only: don't append `--output json` and don't parse stdout */
+  /** aws/az only: don't append `--output json` and don't parse stdout */
   raw?: boolean;
 };
 
@@ -29,6 +39,8 @@ export type CliResult = {
   json?: unknown;
   timedOut: boolean;
 };
+
+export const providerOf = (secrets: Pick<Secrets, 'provider'>): Provider => secrets.provider ?? 'aws';
 
 export function maskKeyId(id: string): string {
   return id.length <= 8 ? '••••' : `${id.slice(0, 4)}••••${id.slice(-4)}`;
