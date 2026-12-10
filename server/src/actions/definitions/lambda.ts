@@ -17,6 +17,9 @@ import {
   type Step,
 } from '../types.js';
 
+import { secretGrant, secretName } from './data-services.js';
+import { roleChoice, roleSteps } from './iam.js';
+
 const name = z
   .string()
   .regex(/^[A-Za-z0-9_-]{1,64}$/, 'letters, digits, _ - only');
@@ -136,6 +139,8 @@ export const lambdaActions: Action[] = [
         .describe('e.g. index.handler or app.lambda_handler'),
       code: codeSchema,
       roleArn: z.string().startsWith('arn:aws:iam::').optional(),
+      role: roleChoice.optional(),
+      secret: secretName.optional(),
       memory: z.number().int().min(128).max(10240).default(128),
       timeout: z.number().int().min(1).max(900).default(10),
     }),
@@ -152,6 +157,14 @@ export const lambdaActions: Action[] = [
       const facts: string[] = [];
       const steps: Step[] = [];
       let roleRef = input.roleArn;
+      let roleName = input.roleArn?.split('/').pop() ?? ROLE_NAME;
+      if (!roleRef && input.role) {
+        const role = await roleSteps(ctx, input.role, 'lambda.amazonaws.com');
+        steps.push(...role.steps);
+        facts.push(...role.facts);
+        roleRef = role.arn;
+        roleName = input.role.name;
+      }
       if (!roleRef) {
         const role = await awsTry(ctx, [
           'iam',
@@ -196,6 +209,18 @@ export const lambdaActions: Action[] = [
           );
         }
       }
+      const env: string[] = [];
+      if (input.secret) {
+        const grant = await secretGrant(ctx, input.secret, roleName);
+        steps.push(grant.step);
+        facts.push(
+          `SECRET_ARN points at ${input.secret}; the role may read it`,
+        );
+        env.push(
+          '--environment',
+          JSON.stringify({ Variables: { SECRET_ARN: grant.arn } }),
+        );
+      }
       const zip = await stageZip(input.code);
       steps.push(
         write(
@@ -218,6 +243,7 @@ export const lambdaActions: Action[] = [
             String(input.timeout),
             '--zip-file',
             `fileb://${zip.file}`,
+            ...env,
           ],
           // a new IAM role takes a few seconds before Lambda can assume it
           { retry: steps.length ? { times: 6, delayMs: 5000 } : undefined },

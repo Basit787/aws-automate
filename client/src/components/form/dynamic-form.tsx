@@ -29,6 +29,7 @@ type DynamicFormProps = {
   isSubmitting?: boolean;
   submitVariant?: 'default' | 'destructive';
   columns?: 1 | 2;
+  beforeSubmit?: ReactNode;
   footer?: ReactNode;
 };
 
@@ -57,6 +58,7 @@ export const DynamicForm = ({
   isSubmitting = false,
   submitVariant = 'default',
   columns = 1,
+  beforeSubmit,
   footer,
 }: DynamicFormProps) => {
   const form = useAppForm({
@@ -144,6 +146,7 @@ export const DynamicForm = ({
           </form.AppField>
         </div>
       ))}
+      {beforeSubmit && <div className={wide}>{beforeSubmit}</div>}
       <div className={wide}>
         <form.AppForm>
           <form.SubmitButton

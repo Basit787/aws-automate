@@ -3,7 +3,6 @@ import { ConfigModule } from '@nestjs/config';
 import { ActionsModule } from './actions/actions.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { AwsModule } from './aws/aws.module.js';
-import { ChatModule } from './chat/chat.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { DocsModule } from './docs/docs.module.js';
 import { FilesModule } from './files/files.module.js';
@@ -25,7 +24,6 @@ import { VaultModule } from './vault/vault.module.js';
     AuthModule,
     PermissionsModule,
     ActionsModule,
-    ChatModule,
     TerminalModule,
     FilesModule,
     DocsModule,

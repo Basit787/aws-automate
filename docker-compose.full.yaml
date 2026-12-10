@@ -1,5 +1,5 @@
 # Development stack on top of docker-compose.yaml: hot-reloading server and client built
-# from Dockerfile.dev with the source bind-mounted, plus Floci (a local AWS emulator).
+# from Dockerfile.dev with the source bind-mounted, plus LocalEmu (a local AWS emulator).
 # Run with `make full`.
 services:
   server:
@@ -28,18 +28,21 @@ services:
       - ./client:/app/client
       - /app/client/node_modules
 
-  # local AWS emulator: add an account with endpoint http://floci:4566 and keys test / test
-  floci:
-    image: floci/floci:latest
-    command: ["/app/application", "-Dquarkus.http.host=0.0.0.0", "-Dfloci.security.allow-unsafe-network-exposure=true"]
+  # local AWS emulator: add an account with endpoint http://localemu:4566 and keys test / test
+  localemu:
+    image: localemu/localemu:latest
+    environment:
+      PERSISTENCE: "1"
+      # host requests arrive from the Docker bridge, not loopback; the port is still bound to 127.0.0.1
+      DASHBOARD_API_OPEN: "1"
     ports:
       - "127.0.0.1:4566:4566"
       - "127.0.0.1:4510-4559:4510-4559"
     volumes:
-      - floci-data:/app/data
-      # Floci starts EC2/ECR/RDS containers on the host Docker
+      - localemu-data:/var/lib/localemu
+      # LocalEmu starts EC2/Lambda containers on the host Docker
       - /var/run/docker.sock:/var/run/docker.sock
     restart: unless-stopped
 
 volumes:
-  floci-data:
+  localemu-data:

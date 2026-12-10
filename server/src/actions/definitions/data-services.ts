@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { awsRead, awsTry, isNotFound, write } from '../lib/helpers.js';
-import { type Action, ActionError } from '../types.js';
+import { type Action, type ActionCtx, ActionError } from '../types.js';
 
 const queueName = z
   .string()
@@ -20,12 +20,76 @@ const tableName = z
     /^[A-Za-z0-9_.-]{3,255}$/,
     'table names are 3-255 chars: letters, digits, _ . -',
   );
-const secretName = z
+export const secretName = z
   .string()
   .regex(
     /^[A-Za-z0-9/_+=.@-]{1,512}$/,
     'secret names use letters, digits and /_+=.@-',
   );
+const envKey = z
+  .string()
+  .regex(
+    /^[A-Za-z_][A-Za-z0-9_]{0,254}$/,
+    'keys are env var names: letters, digits and _, not starting with a digit',
+  );
+
+/** Lets a role read one secret: the secret's ARN plus an inline policy step scoped to it. */
+export async function secretGrant(
+  ctx: ActionCtx,
+  secret: string,
+  roleName: string,
+): Promise<{ arn: string; step: ReturnType<typeof write> }> {
+  const out = await awsRead<{ ARN: string }>(
+    ctx,
+    ['secretsmanager', 'describe-secret', '--secret-id', secret],
+    `Looking up secret ${secret}`,
+  );
+  const policy = JSON.stringify({
+    Version: '2012-10-17',
+    Statement: [
+      {
+        Effect: 'Allow',
+        Action: 'secretsmanager:GetSecretValue',
+        Resource: out.ARN,
+      },
+    ],
+  });
+  return {
+    arn: out.ARN,
+    step: write('secret-grant', `Let role ${roleName} read secret ${secret}`, [
+      'iam',
+      'put-role-policy',
+      '--role-name',
+      roleName,
+      '--policy-name',
+      `aa-read-${secret.replace(/[^\w+=,.@-]/g, '-')}`.slice(0, 128),
+      '--policy-document',
+      policy,
+    ]),
+  };
+}
+
+/** Key names of a key/value secret; its values never leave this function. */
+export async function secretKeys(
+  ctx: ActionCtx,
+  secretArn: string,
+): Promise<string[]> {
+  const out = await awsRead<{ SecretString?: string }>(
+    ctx,
+    ['secretsmanager', 'get-secret-value', '--secret-id', secretArn],
+    'Reading the secret keys',
+  );
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(out.SecretString ?? '');
+  } catch {
+    parsed = undefined;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
+    throw new ActionError('The secret is not a key/value secret.');
+  return Object.keys(parsed).sort();
+}
+
 const logGroupName = z
   .string()
   .regex(
@@ -259,10 +323,11 @@ export const dataServiceActions: Action[] = [
     level: 'create',
     mutating: true,
     description:
-      'Create an empty Secrets Manager secret; its value is set afterwards outside the plan.',
+      'Create a Secrets Manager secret from key/value pairs, stored as JSON. The values go to AWS on stdin and never appear in the plan or the audit log.',
     inputSchema: z.object({
       name: secretName,
       description: z.string().max(2048).optional(),
+      values: z.record(envKey, z.string().max(65536)).optional(),
     }),
     iamActions: ['secretsmanager:CreateSecret'],
     async prepare(input, ctx) {
@@ -276,13 +341,37 @@ export const dataServiceActions: Action[] = [
         throw new ActionError(`Secret ${input.name} already exists.`);
       const args = ['secretsmanager', 'create-secret', '--name', input.name];
       if (input.description) args.push('--description', input.description);
+      const keys = Object.keys(input.values ?? {}).sort();
+      if (keys.length) args.push('--secret-string', 'file:///dev/stdin');
       return {
         actionId: 'secretsmanager_create_secret',
         input,
         title: `Create secret ${input.name}`,
         destructive: false,
-        facts: [`Secret ${input.name} does not exist yet`],
-        steps: [write('create', `Create secret ${input.name}`, args)],
+        facts: [
+          `Secret ${input.name} does not exist yet`,
+          ...(keys.length ? [`Keys: ${keys.join(', ')}`] : []),
+        ],
+        steps: [
+          write(
+            'create',
+            `Create secret ${input.name}`,
+            args,
+            keys.length
+              ? {
+                  cmd: {
+                    bin: 'aws',
+                    args,
+                    stdin: JSON.stringify(
+                      Object.fromEntries(
+                        keys.map((k) => [k, input.values?.[k] ?? '']),
+                      ),
+                    ),
+                  },
+                }
+              : {},
+          ),
+        ],
       };
     },
   },

@@ -1,4 +1,5 @@
 import { PencilIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
 
@@ -13,12 +14,13 @@ export type TerminalLine = {
   reply?: boolean;
   local?: boolean;
   text?: string;
+  prompt?: ReactNode;
 };
 
 type TerminalEntryProps = {
   line: TerminalLine;
-  bin: 'aws' | 'az';
-  prompt: string;
+  bin?: 'aws' | 'az';
+  prompt: ReactNode;
   onEdit?: () => void;
 };
 
@@ -29,26 +31,28 @@ export const TerminalEntry = ({
   onEdit,
 }: TerminalEntryProps) => {
   const command =
-    line.reply || line.local || !line.command.startsWith(`${bin} `)
+    !bin || line.reply || line.local || !line.command.startsWith(`${bin} `)
       ? line.command
       : line.command.slice(bin.length + 1);
-  const isError = !!line.error || line.result?.status === 'error';
+  const isError = !!bin && (!!line.error || line.result?.status === 'error');
   const output =
     line.text ??
     line.error ??
     (line.result?.status === 'needs_confirmation'
-      ? `This changes ${bin === 'az' ? 'Azure' : 'AWS'} in ${line.result.accountName}.`
+      ? bin
+        ? `This changes ${bin === 'az' ? 'Azure' : 'AWS'} in ${line.result.accountName}.`
+        : `Commands run as root on the instance through SSM and are audited in ${line.result.accountName}. Confirm once for this session.`
       : line.result?.output);
 
   return (
     <div className="group">
       <div className="flex items-start gap-2">
         <span
-          className={`shrink-0 ${line.reply ? 'text-warning' : 'text-success'}`}
+          className={`shrink-0 ${line.reply ? 'text-warning' : bin ? 'text-success' : ''}`}
         >
-          {line.reply ? 'Run it? (yes/no)' : prompt}
+          {line.reply ? 'Run it? (yes/no)' : (line.prompt ?? prompt)}
         </span>
-        {!line.reply && !line.local && (
+        {bin && !line.reply && !line.local && (
           <span className="shrink-0 text-muted-foreground">{bin}</span>
         )}
         <span className="min-w-0 flex-1 break-all whitespace-pre-wrap">
@@ -76,13 +80,16 @@ export const TerminalEntry = ({
               ? 'text-destructive'
               : line.result?.status === 'needs_confirmation'
                 ? 'text-warning'
-                : 'text-foreground/90'
+                : bin
+                  ? 'text-foreground/90'
+                  : ''
           }`}
         >
           {output}
         </pre>
       )}
-      {line.result?.status === 'error' &&
+      {bin &&
+        line.result?.status === 'error' &&
         line.result.exitCode !== undefined && (
           <div className="text-muted-foreground">
             exit {line.result.exitCode}

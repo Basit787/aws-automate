@@ -227,6 +227,11 @@ function ServicePage() {
             terminalCommands?.suggestions ?? serviceCommands[service] ?? []
           }
           localExtras={terminalCommands?.localExtras ?? []}
+          instanceId={
+            service === 'ec2' && terminalRow
+              ? String(terminalRow.id)
+              : undefined
+          }
           onClose={closeDialog}
         />
       )}

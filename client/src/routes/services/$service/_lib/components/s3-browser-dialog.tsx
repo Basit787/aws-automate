@@ -5,6 +5,7 @@ import {
   FilePlusIcon,
   FolderIcon,
   FolderPlusIcon,
+  FolderUpIcon,
   UploadIcon,
 } from 'lucide-react';
 import { type ChangeEvent, useRef, useState } from 'react';
@@ -64,9 +65,11 @@ export const S3BrowserDialog = ({
   const [prefix, setPrefix] = useState('');
   const [spec, setSpec] = useState<FormSpec | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const folderRef = useRef<HTMLInputElement>(null);
+  const [uploadProgress, setUploadProgress] = useState<string | null>(null);
 
   const { data, isLoading, error, refetch } = useS3Objects(bucket, prefix);
-  const { mutate: stage, isPending: isStaging } = useStageUpload();
+  const { mutate: stage } = useStageUpload();
 
   const entries: Entry[] = [
     ...(data?.prefixes ?? []).map((p) => ({
@@ -140,10 +143,22 @@ export const S3BrowserDialog = ({
       label: `${warnMark}Upload`,
       icon: UploadIcon,
       size: 'sm',
-      tooltip: permissionTip ?? 'Upload one file into this folder',
+      tooltip:
+        permissionTip ?? 'Upload files from your computer into this folder',
       hidden: createState === 'hide',
-      disabled: isStaging,
+      disabled: !!uploadProgress,
       onClick: () => fileRef.current?.click(),
+    },
+    {
+      label: `${warnMark}Upload folder`,
+      icon: FolderUpIcon,
+      size: 'sm',
+      tooltip:
+        permissionTip ??
+        'Upload a folder from your computer, keeping its subfolders',
+      hidden: createState === 'hide',
+      disabled: !!uploadProgress,
+      onClick: () => folderRef.current?.click(),
     },
   ];
   const rowActions: RowAction<Entry>[] = [
@@ -176,23 +191,49 @@ export const S3BrowserDialog = ({
     },
   ];
 
-  const pickFile = (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
+  const stageAll = (
+    files: File[],
+    staged: { path: string; uploadId: string }[],
+  ) => {
+    const [file, ...rest] = files;
     if (!file) {
-      return;
-    }
-    stage(file, {
-      onSuccess: ({ uploadId }) => {
+      setUploadProgress(null);
+      if (staged.length) {
         setSpec({
-          actionId: 's3_upload_object',
-          label: `Upload ${file.name}`,
+          actionId: 's3_upload_files',
+          label:
+            staged.length === 1
+              ? `Upload ${staged[0].path}`
+              : `Upload ${staged.length} files`,
           level: 'create',
           fields: [],
-          build: () => ({ bucket, key: `${prefix}${file.name}`, uploadId }),
+          build: () => ({ bucket, prefix, files: staged }),
         });
+      }
+      return;
+    }
+    setUploadProgress(
+      `${staged.length + 1} of ${staged.length + files.length}`,
+    );
+    stage(file, {
+      onSuccess: ({ uploadId }) => {
+        stageAll(rest, [
+          ...staged,
+          { path: file.webkitRelativePath || file.name, uploadId },
+        ]);
+      },
+      onError: () => {
+        setUploadProgress(null);
       },
     });
+  };
+
+  const pickFiles = (e: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []).filter(
+      (f) => f.name !== '.DS_Store',
+    );
+    e.target.value = '';
+    stageAll(files, []);
   };
 
   const closeAction = () => {
@@ -222,15 +263,27 @@ export const S3BrowserDialog = ({
     <>
       <AppDialog
         title={bucket}
-        description={`/${prefix}`}
+        description={
+          uploadProgress
+            ? `/${prefix} · sending file ${uploadProgress} to the server`
+            : `/${prefix}`
+        }
         onClose={onClose}
         className="sm:max-w-3xl"
       >
         <input
           ref={fileRef}
           type="file"
+          multiple
           className="hidden"
-          onChange={pickFile}
+          onChange={pickFiles}
+        />
+        <input
+          ref={folderRef}
+          type="file"
+          className="hidden"
+          onChange={pickFiles}
+          {...{ webkitdirectory: '' }}
         />
         {error && <AppAlert tone="destructive">{error.message}</AppAlert>}
         <AwsTable

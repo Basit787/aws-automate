@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
 import { awsRead, awsTry, write } from '../lib/helpers.js';
+import { iamName } from './iam.js';
 import {
   type Action,
   type ActionCtx,
@@ -83,8 +84,15 @@ export const s3Actions: Action[] = [
     service: 's3',
     level: 'create',
     mutating: true,
-    description: 'Create a private S3 bucket with all public access blocked.',
-    inputSchema: z.object({ bucket, region: z.string().optional() }),
+    description:
+      'Create a private S3 bucket with all public access blocked, optionally letting one IAM role read or read-write it through a bucket policy.',
+    inputSchema: z.object({
+      bucket,
+      region: z.string().optional(),
+      grant: z
+        .object({ role: iamName, access: z.enum(['read', 'read-write']) })
+        .optional(),
+    }),
     iamActions: ['s3:CreateBucket', 's3:PutBucketPublicAccessBlock'],
     async prepare(input, ctx) {
       const region = input.region ?? ctx.region;
@@ -102,6 +110,38 @@ export const s3Actions: Action[] = [
         throw new ActionError(
           `Bucket name ${input.bucket} is taken by another AWS account.`,
         );
+      let grant: { role: string; access: string; policy: string } | undefined;
+      if (input.grant) {
+        const role = await awsRead<{ Role: { Arn: string } }>(
+          ctx,
+          ['iam', 'get-role', '--role-name', input.grant.role],
+          `Looking up role ${input.grant.role}`,
+        );
+        const principal = { AWS: role.Role.Arn };
+        grant = {
+          ...input.grant,
+          policy: JSON.stringify({
+            Version: '2012-10-17',
+            Statement: [
+              {
+                Effect: 'Allow',
+                Principal: principal,
+                Action: 's3:ListBucket',
+                Resource: `arn:aws:s3:::${input.bucket}`,
+              },
+              {
+                Effect: 'Allow',
+                Principal: principal,
+                Action:
+                  input.grant.access === 'read'
+                    ? ['s3:GetObject']
+                    : ['s3:GetObject', 's3:PutObject', 's3:DeleteObject'],
+                Resource: `arn:aws:s3:::${input.bucket}/*`,
+              },
+            ],
+          }),
+        };
+      }
       const create = [
         's3api',
         'create-bucket',
@@ -120,7 +160,10 @@ export const s3Actions: Action[] = [
         input,
         title: `Create private bucket ${input.bucket} in ${region}`,
         destructive: false,
-        facts: [`Bucket name ${input.bucket} is available`],
+        facts: [
+          `Bucket name ${input.bucket} is available`,
+          ...(grant ? [`Role ${grant.role} gets ${grant.access} access`] : []),
+        ],
         steps: [
           write('create', `Create bucket ${input.bucket}`, create),
           write('block-public', 'Block all public access', [
@@ -131,6 +174,22 @@ export const s3Actions: Action[] = [
             '--public-access-block-configuration',
             'BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true',
           ]),
+          ...(grant
+            ? [
+                write(
+                  'bucket-policy',
+                  `Let role ${grant.role} ${grant.access === 'read' ? 'read' : 'read and write'} the bucket`,
+                  [
+                    's3api',
+                    'put-bucket-policy',
+                    '--bucket',
+                    input.bucket,
+                    '--policy',
+                    grant.policy,
+                  ],
+                ),
+              ]
+            : []),
         ],
       };
     },
@@ -330,6 +389,103 @@ export const s3Actions: Action[] = [
         facts,
         steps: [step],
         cleanup: file ? async () => rmSync(file, { force: true }) : undefined,
+      };
+    },
+  },
+  {
+    id: 's3_upload_files',
+    service: 's3',
+    level: 'create',
+    mutating: true,
+    description:
+      'Put several files the user uploaded in the dashboard (uploadId each) into a bucket under a prefix, keeping their relative paths, e.g. a whole folder.',
+    inputSchema: z.object({
+      bucket,
+      prefix: z
+        .string()
+        .max(1024)
+        .refine((p) => !p.startsWith('/'), 'prefixes must not start with /'),
+      files: z
+        .array(
+          z.object({
+            path: z
+              .string()
+              .min(1)
+              .max(1024)
+              .refine(
+                (p) => !p.startsWith('/') && !p.split('/').includes('..'),
+                'paths must be relative',
+              ),
+            uploadId: z.string().regex(/^[a-f0-9]{64}$/),
+          }),
+        )
+        .min(1)
+        .max(500),
+    }),
+    iamActions: ['s3:PutObject'],
+    async prepare(input, ctx) {
+      const files = [...input.files].sort((a, b) =>
+        a.path.localeCompare(b.path),
+      );
+      const missing = files.find(
+        (f) => !existsSync(path.join(UPLOAD_DIR, f.uploadId)),
+      );
+      if (missing)
+        throw new ActionError(
+          `${missing.path} is no longer on the server. Upload it again.`,
+        );
+      // one listing instead of a head-object per file
+      const listed = await awsRead<{ Contents?: { Key: string }[] }>(
+        ctx,
+        [
+          's3api',
+          'list-objects-v2',
+          '--bucket',
+          input.bucket,
+          ...(input.prefix ? ['--prefix', input.prefix] : []),
+        ],
+        `Listing objects in ${input.bucket}`,
+      );
+      const existing = new Set((listed.Contents ?? []).map((o) => o.Key));
+      const replaced = files.filter((f) =>
+        existing.has(`${input.prefix}${f.path}`),
+      );
+      const bytes = files.reduce(
+        (n, f) => n + statSync(path.join(UPLOAD_DIR, f.uploadId)).size,
+        0,
+      );
+      return {
+        actionId: 's3_upload_files',
+        input,
+        title: `Upload ${files.length} file${files.length === 1 ? '' : 's'} to s3://${input.bucket}/${input.prefix}`,
+        destructive: replaced.length > 0,
+        warning: replaced.length
+          ? `${replaced.length} existing file${replaced.length === 1 ? '' : 's'} will be replaced: ${replaced
+              .slice(0, 5)
+              .map((f) => f.path)
+              .join(', ')}${replaced.length > 5 ? ', …' : ''}`
+          : undefined,
+        facts: [`${files.length} files, ${bytes} bytes`],
+        steps: files.map((f, i) => {
+          const key = `${input.prefix}${f.path}`;
+          const args = [
+            's3api',
+            'put-object',
+            '--bucket',
+            input.bucket,
+            '--key',
+            key,
+            '--body',
+            path.join(UPLOAD_DIR, f.uploadId),
+          ];
+          return write(`upload-${i + 1}`, `Upload ${key}`, args, {
+            cmd: { bin: 'aws', args, timeoutMs: 600_000 },
+          });
+        }),
+        cleanup: async () => {
+          for (const f of files)
+            rmSync(path.join(UPLOAD_DIR, f.uploadId), { force: true });
+        },
       };
     },
   },

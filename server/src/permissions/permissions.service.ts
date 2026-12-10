@@ -186,7 +186,8 @@ export class PermissionsService {
           attempt += 1;
           continue;
         }
-        if (/AccessDenied|not authorized/i.test(res.stderr))
+        // emulators (LocalEmu) report a caller such as user/moto that their IAM does not hold
+        if (/AccessDenied|not authorized|NoSuchEntity/i.test(res.stderr))
           throw new SimulateDeniedError(res.stderr);
         throw new Error(`Permission check failed: ${res.stderr.trim()}`);
       }

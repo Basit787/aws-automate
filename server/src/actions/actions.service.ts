@@ -143,6 +143,34 @@ export class ActionsService {
     }
   }
 
+  async readFromDashboard(id: string, body: unknown): Promise<unknown> {
+    try {
+      const action = getAction(id);
+      if (!action || action.mutating) {
+        throw new NotFoundException({ error: 'Unknown action' });
+      }
+      const map = await this.permissions.getOrRefresh();
+      const missing = missingPermissions(action, map);
+      if (missing.length) {
+        throw new ForbiddenException({
+          error: 'Your keys are not allowed to do this',
+          missing,
+        });
+      }
+      const parsed = action.inputSchema.safeParse(body ?? {});
+      if (!parsed.success) {
+        throw new ActionError(
+          parsed.error.issues
+            .map((i) => `${i.path.join('.') || 'body'}: ${i.message}`)
+            .join('; '),
+        );
+      }
+      return await this.read(action, parsed.data);
+    } catch (error) {
+      throw toServiceError(error, 'Could not read from dashboard');
+    }
+  }
+
   async prepareFromDashboard(id: string, body: unknown): Promise<BundleDto> {
     try {
       const action = getAction(id);

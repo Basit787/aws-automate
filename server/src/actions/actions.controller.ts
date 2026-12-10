@@ -38,6 +38,19 @@ export class ActionsController {
     }
   }
 
+  @Post('actions/:id/read')
+  @HttpCode(200)
+  async read(
+    @Param('id') id: string,
+    @Body() body: Record<string, unknown>,
+  ): Promise<unknown> {
+    try {
+      return await this.actions.readFromDashboard(id, body);
+    } catch (error) {
+      throw toHttpException(error, 'Could not load the data');
+    }
+  }
+
   @Post('actions/:id/prepare')
   @HttpCode(200)
   async prepare(

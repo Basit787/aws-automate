@@ -3,7 +3,7 @@ import type { Plan } from '../types.js';
 
 const REF = /\{\{([a-z0-9-]+)\.([A-Za-z0-9_$]+)\}\}/g;
 
-function quote(a: string): string {
+export function quote(a: string): string {
   return /^[A-Za-z0-9_\-./:=,@+%{}]+$/.test(a) ? a : `'${a.replace(/'/g, `'\\''`)}'`;
 }
 

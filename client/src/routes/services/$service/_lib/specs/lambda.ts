@@ -66,6 +66,32 @@ export const lambdaSpec: ServiceSpec = {
           default: 10,
         },
       ],
+      extras: [
+        {
+          kind: 'role',
+          name: 'role',
+          label: 'Execution role',
+          trustedService: 'lambda.amazonaws.com',
+          suggested: [
+            'arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole',
+            'arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole',
+            'arn:aws:iam::aws:policy/AmazonS3ReadOnlyAccess',
+            'arn:aws:iam::aws:policy/AmazonS3FullAccess',
+            'arn:aws:iam::aws:policy/AmazonDynamoDBFullAccess',
+            'arn:aws:iam::aws:policy/AmazonSQSFullAccess',
+            'arn:aws:iam::aws:policy/AmazonSNSFullAccess',
+          ],
+          preselected: [
+            'arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole',
+          ],
+        },
+        {
+          kind: 'secret',
+          name: 'secret',
+          label: 'Secret for env vars',
+          hint: 'sets SECRET_ARN and lets the role read it',
+        },
+      ],
       build: ({ filename, source, ...rest }) => ({
         ...rest,
         code: { files: [{ path: filename, content: source }] },

@@ -46,10 +46,10 @@ function Welcome() {
       <h1 className="text-5xl font-bold tracking-tight sm:text-6xl">
         Automate AWS and Azure
         <br />
-        from one chat.
+        from one place.
       </h1>
       <p className="mt-6 max-w-2xl text-lg text-muted-foreground">
-        aws-automate is a local app that turns plain requests into AWS and Azure
+        aws-automate is a local app that turns your requests into AWS and Azure
         CLI changes across all your accounts. It checks what each credential is
         allowed to do, shows the exact commands, and runs them only after you
         approve. Google Cloud is next.

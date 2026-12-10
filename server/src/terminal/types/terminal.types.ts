@@ -13,3 +13,17 @@ export type RunCommandResponse = {
   exitCode?: number;
   output?: string;
 };
+
+export type RunShellCommandInput = {
+  instanceId: string;
+  command: string;
+  cwd?: string;
+  confirm?: boolean;
+};
+
+export type RunShellCommandResponse = RunCommandResponse & {
+  cwd?: string;
+  user?: string;
+  host?: string;
+  home?: string;
+};

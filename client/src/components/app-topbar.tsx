@@ -1,7 +1,5 @@
-import { MessageSquareIcon } from 'lucide-react';
-
+import { TasksMenu } from '@/components/tasks-menu';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import { PROVIDER_LABEL } from '@/lib/regions';
@@ -9,15 +7,9 @@ import type { UnlockedStatus } from '@/types';
 
 type AppTopbarProps = {
   status: UnlockedStatus;
-  isChatOpen: boolean;
-  onToggleChat: () => void;
 };
 
-export const AppTopbar = ({
-  status,
-  isChatOpen,
-  onToggleChat,
-}: AppTopbarProps) => {
+export const AppTopbar = ({ status }: AppTopbarProps) => {
   const active = status.accounts.find((a) => a.active);
 
   return (
@@ -33,10 +25,7 @@ export const AppTopbar = ({
       </span>
       {active?.endpointUrl && <Badge variant="outline">local</Badge>}
       <div className="ml-auto">
-        <Button onClick={onToggleChat}>
-          <MessageSquareIcon />
-          {isChatOpen ? 'Close chat' : 'Chat'}
-        </Button>
+        <TasksMenu />
       </div>
     </header>
   );

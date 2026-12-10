@@ -52,6 +52,25 @@ export const approvePlan = async ({
   }
 };
 
+export type RoleOptions = {
+  roles: { name: string; arn: string; policies: string[] }[];
+  policies: { name: string; arn: string }[];
+};
+
+export const getRoleOptions = async (
+  trustedService?: string,
+): Promise<RoleOptions> => {
+  try {
+    const data = await api.post<RoleOptions>(
+      '/actions/iam_role_options/read',
+      trustedService ? { trustedService } : {},
+    );
+    return data;
+  } catch (error) {
+    throw toApiError(error, 'Could not load the IAM roles');
+  }
+};
+
 export type TerminalResult = {
   status: 'ok' | 'error' | 'needs_confirmation';
   kind: 'read' | 'write';
@@ -64,6 +83,31 @@ export type TerminalResult = {
 export type RunCommandInput = {
   command: string;
   confirm?: boolean;
+};
+
+export type RunShellCommandInput = {
+  instanceId: string;
+  command: string;
+  cwd?: string;
+  confirm?: boolean;
+};
+
+export type ShellResult = TerminalResult & {
+  cwd?: string;
+  user?: string;
+  host?: string;
+  home?: string;
+};
+
+export const runInstanceCommand = async (
+  input: RunShellCommandInput,
+): Promise<ShellResult> => {
+  try {
+    const data = await api.post<ShellResult>('/terminal/shell', input);
+    return data;
+  } catch (error) {
+    throw toApiError(error, 'Could not run the command on the instance');
+  }
 };
 
 export const runTerminalCommand = async (

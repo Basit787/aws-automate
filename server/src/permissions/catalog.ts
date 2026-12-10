@@ -514,6 +514,8 @@ export const EXTRA_ACTIONS: string[] = [
   'iam:DeleteGroup',
   'iam:DetachGroupPolicy',
   'iam:DeleteGroupPolicy',
+  'iam:ListAttachedRolePolicies',
+  'iam:ListPolicies',
   's3:PutObject',
 ];
 

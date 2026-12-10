@@ -1,13 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useToast } from '@/components/hooks/use-toast';
+import { useTaskStore } from '@/routes/_lib/stores/task-store';
 
 import {
   approvePlan,
   getResources,
+  getRoleOptions,
   listS3Objects,
   prepareAction,
   rejectPlan,
+  runInstanceCommand,
   runTerminalCommand,
   stageUpload,
 } from './api';
@@ -16,6 +19,17 @@ export const useResources = (service: string) => {
   return useQuery({
     queryKey: ['resources', service],
     queryFn: () => getResources(service),
+  });
+};
+
+export const useRoleOptions = (
+  trustedService: string | undefined,
+  enabled: boolean,
+) => {
+  return useQuery({
+    queryKey: ['role-options', trustedService ?? 'any'],
+    queryFn: () => getRoleOptions(trustedService),
+    enabled,
   });
 };
 
@@ -36,7 +50,8 @@ export const usePrepareAction = (service: string) => {
 
 export const useApprovePlan = (service: string) => {
   const queryClient = useQueryClient();
-  const { errorToast } = useToast();
+  const finishTask = useTaskStore((s) => s.finish);
+  const { successToast, errorToast, warningToast } = useToast();
 
   return useMutation({
     mutationFn: approvePlan,
@@ -46,6 +61,19 @@ export const useApprovePlan = (service: string) => {
     },
     onError: (error) => {
       errorToast(error, 'Could not run the plan');
+    },
+    onSettled: (_data, error, input) => {
+      const task = finishTask(input.bundleId);
+      if (!task?.background || error) {
+        return;
+      }
+      if (task.run.phase === 'pending') {
+        warningToast(`${task.title}: something changed, run it again`);
+      } else if (task.run.results.some((r) => r.status === 'error')) {
+        warningToast(`${task.title} failed`);
+      } else {
+        successToast(`${task.title} finished`);
+      }
     },
   });
 };
@@ -76,6 +104,21 @@ export const useRunTerminalCommand = (service: string) => {
     },
     onError: (error) => {
       errorToast(error, 'Could not run the command');
+    },
+  });
+};
+
+export const useRunInstanceCommand = (service: string) => {
+  const queryClient = useQueryClient();
+  const { errorToast } = useToast();
+
+  return useMutation({
+    mutationFn: runInstanceCommand,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['resources', service] });
+    },
+    onError: (error) => {
+      errorToast(error, 'Could not run the command on the instance');
     },
   });
 };

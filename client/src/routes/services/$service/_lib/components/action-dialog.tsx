@@ -16,6 +16,7 @@ import {
   newPlanRun,
   type PlanRun,
 } from '@/lib/plan-run';
+import { useTaskStore } from '@/routes/_lib/stores/task-store';
 import { useApprovePlan, usePrepareAction, useRejectPlan } from '../api/hook';
 import { coerceValues, type FormSpec, type Row } from '../specs';
 import { ActionForm } from './action-form';
@@ -41,11 +42,23 @@ export const ActionDialog = ({
   const { mutate: approve, isPending: isApproving } = useApprovePlan(service);
   const { mutate: reject } = useRejectPlan(service);
   const [run, setRun] = useState<PlanRun | null>(null);
+  const [taskId, setTaskId] = useState<string | null>(null);
+  const task = useTaskStore((s) => s.tasks.find((t) => t.id === taskId));
+  const startTask = useTaskStore((s) => s.start);
+  const updateTask = useTaskStore((s) => s.update);
+  const moveToBackground = useTaskStore((s) => s.moveToBackground);
+  const removeTask = useTaskStore((s) => s.remove);
 
-  const submit = (values: Record<string, unknown>) => {
+  const current = task?.run ?? run;
+
+  const submit = (
+    values: Record<string, unknown>,
+    extras: Record<string, unknown> = {},
+  ) => {
     const merged = {
       ...(row && spec.fromRow ? spec.fromRow(row) : {}),
       ...coerceValues(spec, values),
+      ...extras,
     };
     const input = spec.build ? spec.build(merged) : merged;
     prepare(
@@ -62,34 +75,44 @@ export const ActionDialog = ({
     );
   };
 
-  const startApprove = (current: PlanRun) => {
-    setRun({ ...current, phase: 'running' });
-    approve(
-      {
-        bundleId: current.bundle.id,
-        onEvent: (event, data) => {
-          if (event === 'step') {
-            setRun((r) => (r ? applyStep(r, data) : r));
-          } else if (event === 'result') {
-            setRun((r) => (r ? applyResult(r, data) : r));
-          } else if (event === 'plan') {
-            setRun(newPlanRun({ ...data.bundle, reason: data.reason }));
-          }
-        },
-      },
-      {
-        onSettled: () => {
-          setRun((r) =>
-            r && r.phase === 'running' ? { ...r, phase: 'done' } : r,
+  const startApprove = (pending: PlanRun) => {
+    const id = pending.bundle.id;
+    if (taskId) {
+      removeTask(taskId);
+    }
+    startTask({
+      id,
+      title: spec.label,
+      run: { ...pending, phase: 'running' },
+      background: false,
+    });
+    setTaskId(id);
+    approve({
+      bundleId: id,
+      onEvent: (event, data) => {
+        if (event === 'step') {
+          updateTask(id, (r) => applyStep(r, data));
+        } else if (event === 'result') {
+          updateTask(id, (r) => applyResult(r, data));
+        } else if (event === 'plan') {
+          updateTask(id, () =>
+            newPlanRun({ ...data.bundle, reason: data.reason }),
           );
-        },
+        }
       },
-    );
+    });
   };
 
-  const cancel = () => {
-    if (run?.phase === 'pending') {
-      reject(run.bundle.id);
+  const close = () => {
+    if (taskId && current?.phase === 'running') {
+      moveToBackground(taskId);
+    } else {
+      if (current?.phase === 'pending') {
+        reject(current.bundle.id);
+      }
+      if (taskId) {
+        removeTask(taskId);
+      }
     }
     onClose();
   };
@@ -98,8 +121,8 @@ export const ActionDialog = ({
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !isApproving) {
-          cancel();
+        if (!open) {
+          close();
         }
       }}
     >
@@ -119,25 +142,35 @@ export const ActionDialog = ({
             when it runs.
           </p>
         )}
-        {!run && spec.fields.length > 0 && (
+        {!current && spec.fields.length > 0 && (
           <ActionForm spec={spec} isPreparing={isPreparing} onSubmit={submit} />
         )}
-        {!run && spec.fields.length === 0 && (
+        {!current && spec.fields.length === 0 && (
           <Button onClick={() => submit({})} disabled={isPreparing}>
             {autoApprove ? 'Run' : 'Review plan'}
           </Button>
         )}
-        {run && (
+        {current && (
           <PlanCard
-            run={run}
+            run={current}
             isBusy={isApproving}
-            onApprove={() => startApprove(run)}
-            onReject={cancel}
+            onApprove={() => startApprove(current)}
+            onReject={close}
           />
         )}
-        {run?.phase === 'done' && (
+        {current?.phase === 'running' && (
+          <div className="flex items-center justify-end gap-2">
+            <span className="text-xs text-muted-foreground">
+              Keeps running under Tasks in the top bar
+            </span>
+            <Button variant="outline" onClick={close}>
+              Run in background
+            </Button>
+          </div>
+        )}
+        {current?.phase === 'done' && (
           <div className="flex justify-end">
-            <Button variant="outline" onClick={onClose}>
+            <Button variant="outline" onClick={close}>
               Close
             </Button>
           </div>

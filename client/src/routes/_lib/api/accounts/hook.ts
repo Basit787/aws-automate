@@ -1,7 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { useToast } from '@/components/hooks/use-toast';
-import { useChatStore } from '@/routes/_lib/stores/chat-store';
 import { useStatusStore } from '@/routes/_lib/stores/status-store';
 
 import {
@@ -79,14 +78,12 @@ export const useReplaceAccountKeys = () => {
 export const useActivateAccount = () => {
   const queryClient = useQueryClient();
   const mergeVault = useStatusStore((s) => s.mergeVault);
-  const clearChat = useChatStore((s) => s.clear);
   const { successToast, errorToast } = useToast();
 
   return useMutation({
     mutationFn: activateAccount,
     onSuccess: (data) => {
       queryClient.clear();
-      clearChat();
       mergeVault(data);
       successToast(`Switched to ${data.accountName}`);
     },
@@ -99,14 +96,12 @@ export const useActivateAccount = () => {
 export const useRemoveAccount = () => {
   const queryClient = useQueryClient();
   const mergeVault = useStatusStore((s) => s.mergeVault);
-  const clearChat = useChatStore((s) => s.clear);
   const { successToast, errorToast } = useToast();
 
   return useMutation({
     mutationFn: removeAccount,
     onSuccess: (data) => {
       queryClient.clear();
-      clearChat();
       mergeVault(data);
       successToast('Account removed');
     },

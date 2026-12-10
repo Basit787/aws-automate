@@ -19,6 +19,9 @@ export const s3Spec: ServiceSpec = {
           placeholder: 'my-app-logs-123',
         },
       ],
+      extras: [
+        { kind: 'bucketGrant', name: 'grant', label: 'Give a role access' },
+      ],
     },
   ],
   row: [

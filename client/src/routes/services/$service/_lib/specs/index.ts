@@ -21,7 +21,13 @@ import { ssmSpec } from './ssm';
 import type { ServiceSpec } from './types';
 
 export { coerceValues } from './coerce-values';
-export type { Field, FormSpec, Row, ServiceSpec } from './types';
+export type {
+  Field,
+  FormExtra,
+  FormSpec,
+  Row,
+  ServiceSpec,
+} from './types';
 
 export const SERVICE_SPECS: Record<string, ServiceSpec> = {
   s3: s3Spec,

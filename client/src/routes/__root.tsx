@@ -4,11 +4,10 @@ import {
   useNavigate,
   useRouterState,
 } from '@tanstack/react-router';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 
 import { AccountDialogs } from '@/components/accounts/account-dialogs';
 import { AppTopbar } from '@/components/app-topbar';
-import { ChatDrawer } from '@/components/chat/chat-drawer';
 import { AppSidebar } from '@/components/sidebar/app-sidebar';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import { useStatusStore } from '@/routes/_lib/stores/status-store';
@@ -42,7 +41,6 @@ function RootComponent() {
   const pathname = useRouterState({
     select: (s) => s.location.pathname.replace(/\/$/, '') || '/',
   });
-  const [isChatOpen, setIsChatOpen] = useState(false);
 
   const isDocs = pathname === '/docs' || pathname.startsWith('/docs/');
   const isAllowed = status
@@ -52,8 +50,13 @@ function RootComponent() {
     : false;
 
   useEffect(() => {
+    if (status) {
+      return;
+    }
     refresh();
-  }, [refresh]);
+    const timer = setInterval(refresh, 2000);
+    return () => clearInterval(timer);
+  }, [status, refresh]);
 
   useEffect(() => {
     if (!status || isAllowed) {
@@ -87,18 +90,11 @@ function RootComponent() {
     <SidebarProvider>
       <AppSidebar status={status} pathname={pathname} />
       <SidebarInset>
-        <AppTopbar
-          status={status}
-          isChatOpen={isChatOpen}
-          onToggleChat={() => setIsChatOpen((o) => !o)}
-        />
-        <main
-          className={`flex-1 px-4 py-6 ${isChatOpen ? 'lg:pr-[440px]' : ''}`}
-        >
+        <AppTopbar status={status} />
+        <main className="flex-1 px-4 py-6">
           <Outlet />
         </main>
       </SidebarInset>
-      {isChatOpen && <ChatDrawer onClose={() => setIsChatOpen(false)} />}
       <AccountDialogs />
     </SidebarProvider>
   );

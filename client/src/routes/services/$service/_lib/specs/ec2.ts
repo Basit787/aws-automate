@@ -28,6 +28,22 @@ export const ec2Spec: ServiceSpec = {
           hint: 'optional, for SSH',
         },
       ],
+      extras: [
+        {
+          kind: 'role',
+          name: 'role',
+          label: 'IAM role (instance profile)',
+          trustedService: 'ec2.amazonaws.com',
+          suggested: [
+            'arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore',
+            'arn:aws:iam::aws:policy/CloudWatchAgentServerPolicy',
+            'arn:aws:iam::aws:policy/AmazonS3ReadOnlyAccess',
+            'arn:aws:iam::aws:policy/AmazonS3FullAccess',
+            'arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly',
+          ],
+          preselected: ['arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore'],
+        },
+      ],
     },
   ],
   row: [

@@ -1,11 +1,13 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 
 import { AppDialog } from '@/components/common/app-dialog';
-import { useRunTerminalCommand } from '../api/hook';
+import { Button } from '@/components/ui/button';
+import { useRunInstanceCommand, useRunTerminalCommand } from '../api/hook';
 import { CommandChip } from './command-chip';
 import type { CommandContext, CommandSuggestion } from './terminal-commands';
 import { toLocalCommand } from './terminal-commands';
 import { TerminalEntry, type TerminalLine } from './terminal-entry';
+import { UbuntuPrompt } from './ubuntu-prompt';
 
 type TerminalDialogProps = {
   service: string;
@@ -13,6 +15,7 @@ type TerminalDialogProps = {
   context: CommandContext;
   suggestions: CommandSuggestion[];
   localExtras: CommandSuggestion[];
+  instanceId?: string;
   onClose: () => void;
 };
 
@@ -65,15 +68,41 @@ Keys:  Enter run · Shift+Enter or trailing \\ new line · ↑/↓ history
        Ctrl+L clear · Ctrl+C cancel line
 Built-ins: help, history, clear`;
 
+const SHELL_HELP = `Runs shell commands on the instance as root through SSM Run Command.
+
+  df -h                         disk usage
+  systemctl status nginx        service status
+  tail -n 50 /var/log/syslog    recent logs
+
+Each command runs on its own: the working directory carries over, but
+interactive programs (vim, top, less) and prompts do not work.
+You confirm once per session; every command is audited.
+
+Keys:  Enter run · Shift+Enter or trailing \\ new line · ↑/↓ history
+       Ctrl+L clear · Ctrl+C cancel line
+Built-ins: help, history, clear`;
+
 export const TerminalDialog = ({
   service,
   title,
   context,
   suggestions,
   localExtras,
+  instanceId,
   onClose,
 }: TerminalDialogProps) => {
-  const { mutate: run, isPending: isRunning } = useRunTerminalCommand(service);
+  const { mutate: run, isPending: isCliRunning } =
+    useRunTerminalCommand(service);
+  const { mutate: runShell, isPending: isShellRunning } =
+    useRunInstanceCommand(service);
+  const [isShell, setIsShell] = useState(!!instanceId);
+  const [cwd, setCwd] = useState<string>();
+  const [shellUser, setShellUser] = useState({
+    user: 'root',
+    host: instanceId ?? '',
+    home: '/root',
+  });
+  const [isShellConfirmed, setIsShellConfirmed] = useState(false);
   const [lines, setLines] = useState<TerminalLine[]>([]);
   const [input, setInput] = useState('');
   const [history, setHistory] = useState<string[]>([]);
@@ -83,6 +112,27 @@ export const TerminalDialog = ({
   const bin = context.provider === 'azure' ? 'az' : 'aws';
   const cliName = context.provider === 'azure' ? 'Azure CLI' : 'AWS CLI';
   const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  const isRunning = isCliRunning || isShellRunning;
+  const shellPath =
+    !cwd || cwd === shellUser.home
+      ? '~'
+      : cwd.startsWith(`${shellUser.home}/`)
+        ? `~${cwd.slice(shellUser.home.length)}`
+        : cwd;
+  const prompt = isShell ? (
+    <UbuntuPrompt
+      user={shellUser.user}
+      host={shellUser.host}
+      path={shellPath}
+    />
+  ) : (
+    `${context.region} $`
+  );
+  const modes = [
+    { label: 'Instance shell', shell: true },
+    { label: cliName, shell: false },
+  ];
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -115,7 +165,32 @@ export const TerminalDialog = ({
 
   const execute = (command: string, confirm = false) => {
     const id = nextLineId++;
-    setLines((prev) => [...prev, { id, command, pending: true }]);
+    setLines((prev) => [...prev, { id, command, pending: true, prompt }]);
+    if (isShell && instanceId) {
+      runShell(
+        { instanceId, command, cwd, confirm: confirm || isShellConfirmed },
+        {
+          onSuccess: (result) => {
+            updateLine(id, { pending: false, result });
+            setAwaitingConfirm(
+              result.status === 'needs_confirmation' ? command : null,
+            );
+            setCwd(result.cwd ?? cwd);
+            if (result.user && result.host && result.home) {
+              setShellUser({
+                user: result.user,
+                host: result.host,
+                home: result.home,
+              });
+            }
+          },
+          onError: (error) => {
+            updateLine(id, { pending: false, error: error.message });
+          },
+        },
+      );
+      return;
+    }
     run(
       { command, confirm },
       {
@@ -133,7 +208,7 @@ export const TerminalDialog = ({
   };
 
   const editCommand = (command: string) => {
-    setInput(command.replace(/^(aws|az)\s+/, ''));
+    setInput(isShell ? command : command.replace(/^(aws|az)\s+/, ''));
     setHistoryIndex(-1);
     inputRef.current?.focus();
   };
@@ -145,10 +220,12 @@ export const TerminalDialog = ({
   };
 
   const submit = () => {
-    const value = input
-      .replace(/\\\n/g, ' ')
-      .replace(/\s*\n\s*/g, ' ')
-      .trim();
+    const value = isShell
+      ? input.trim()
+      : input
+          .replace(/\\\n/g, ' ')
+          .replace(/\s*\n\s*/g, ' ')
+          .trim();
     if (!value) {
       return;
     }
@@ -166,6 +243,7 @@ export const TerminalDialog = ({
         },
       ]);
       if (confirmed) {
+        setIsShellConfirmed(isShell || isShellConfirmed);
         execute(awaitingConfirm, true);
       }
       setAwaitingConfirm(null);
@@ -180,9 +258,11 @@ export const TerminalDialog = ({
     if (value === 'help' || value === 'history') {
       const text =
         value === 'help'
-          ? bin === 'az'
-            ? AZURE_HELP
-            : AWS_HELP
+          ? isShell
+            ? SHELL_HELP
+            : bin === 'az'
+              ? AZURE_HELP
+              : AWS_HELP
           : history
               .slice()
               .reverse()
@@ -194,14 +274,14 @@ export const TerminalDialog = ({
       ]);
       return;
     }
-    if (SHELL_COMMANDS.has(word)) {
+    if (!isShell && SHELL_COMMANDS.has(word)) {
       setLines((prev) => [
         ...prev,
         {
           id: nextLineId++,
           command: value,
           local: true,
-          error: `command not found: ${word}\nThis is an ${cliName} terminal, not a shell. Try "help".`,
+          error: `command not found: ${word}\nThis is an ${cliName} terminal, not a shell. ${instanceId ? 'Switch to "Instance shell" to run it on the instance.' : 'Try "help".'}`,
         },
       ]);
       return;
@@ -241,15 +321,41 @@ export const TerminalDialog = ({
     }
   };
 
+  const switchMode = (shell: boolean) => {
+    setIsShell(shell);
+    setLines([]);
+    setAwaitingConfirm(null);
+    inputRef.current?.focus();
+  };
+
   return (
     <AppDialog
       title={`Terminal · ${title}`}
-      description={`Runs ${bin} commands in the active account. Reads run at once; changes ask for confirmation and are audited.`}
+      description={
+        isShell
+          ? `Runs shell commands on ${instanceId} as root through SSM. You confirm once per session; every command is audited.`
+          : `Runs ${bin} commands in the active account. Reads run at once; changes ask for confirmation and are audited.`
+      }
       onClose={onClose}
       className="sm:max-w-4xl"
     >
+      {instanceId && (
+        <div className="inline-flex w-fit gap-1 rounded-md border bg-muted/40 p-1">
+          {modes.map((m) => (
+            <Button
+              key={m.label}
+              type="button"
+              size="sm"
+              variant={isShell === m.shell ? 'default' : 'ghost'}
+              onClick={() => switchMode(m.shell)}
+            >
+              {m.label}
+            </Button>
+          ))}
+        </div>
+      )}
       <div className="flex flex-wrap gap-1.5">
-        {suggestions.map((s) => (
+        {(isShell ? [] : suggestions).map((s) => (
           <CommandChip
             key={s.label}
             label={s.label}
@@ -262,37 +368,59 @@ export const TerminalDialog = ({
       {/* biome-ignore lint/a11y/noStaticElementInteractions: clicking the terminal focuses its prompt, like a real terminal */}
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: the prompt inside handles the keyboard */}
       <div
-        className="cursor-text overflow-hidden rounded-lg border bg-background font-mono text-xs"
+        className={
+          isShell
+            ? "cursor-text overflow-hidden rounded-lg border border-[#1D1D1D] bg-[#300A24] font-['Ubuntu_Mono',ui-monospace,monospace] text-[13px] text-[#FFFFFF]"
+            : 'cursor-text overflow-hidden rounded-lg border bg-background font-mono text-xs'
+        }
         onClick={focusPrompt}
       >
-        <div className="flex items-center gap-1.5 border-b px-3 py-2">
-          <span className="size-2.5 rounded-full bg-destructive" />
-          <span className="size-2.5 rounded-full bg-warning" />
-          <span className="size-2.5 rounded-full bg-success" />
-          <span className="ml-2 text-muted-foreground">
-            {bin} — {context.region}
-          </span>
-        </div>
-        <div className="h-96 space-y-1 overflow-y-auto p-3 leading-5">
-          <div className="text-muted-foreground">
-            {cliName} terminal · {context.region}. Type "help" for commands.
+        {isShell ? (
+          <div className="relative flex items-center justify-center bg-[#2C2C2C] px-3 py-1.5 font-sans text-xs font-semibold text-[#FFFFFF]">
+            {shellUser.user}@{shellUser.host}: {shellPath}
+            <div className="absolute right-3 flex gap-2">
+              <span className="size-3.5 rounded-full bg-[#4A4A4A]" />
+              <span className="size-3.5 rounded-full bg-[#4A4A4A]" />
+              <span className="size-3.5 rounded-full bg-[#E95420]" />
+            </div>
           </div>
+        ) : (
+          <div className="flex items-center gap-1.5 border-b px-3 py-2">
+            <span className="size-2.5 rounded-full bg-destructive" />
+            <span className="size-2.5 rounded-full bg-warning" />
+            <span className="size-2.5 rounded-full bg-success" />
+            <span className="ml-2 text-muted-foreground">
+              {bin} — {context.region}
+            </span>
+          </div>
+        )}
+        <div
+          className={`h-96 overflow-y-auto p-3 ${isShell ? 'leading-[1.35]' : 'space-y-1 leading-5'}`}
+        >
+          {!isShell && (
+            <div className="text-muted-foreground">
+              {cliName} terminal · {context.region}. Type "help" for commands.
+            </div>
+          )}
           {lines.map((line) => (
             <TerminalEntry
               key={line.id}
               line={line}
-              bin={bin}
-              prompt={`${context.region} $`}
+              bin={isShell ? undefined : bin}
+              prompt={prompt}
               onEdit={() => editCommand(line.command)}
             />
           ))}
-          <div ref={endRef} className="flex items-start gap-2">
+          <div
+            ref={endRef}
+            className={`flex items-start ${isShell ? 'gap-[1ch]' : 'gap-2'} ${isRunning ? 'invisible' : ''}`}
+          >
             <span
-              className={`shrink-0 ${awaitingConfirm ? 'text-warning' : 'text-success'}`}
+              className={`shrink-0 ${awaitingConfirm ? 'text-warning' : isShell ? '' : 'text-success'}`}
             >
-              {awaitingConfirm ? 'Run it? (yes/no)' : `${context.region} $`}
+              {awaitingConfirm ? 'Run it? (yes/no)' : prompt}
             </span>
-            {!awaitingConfirm && (
+            {!isShell && !awaitingConfirm && (
               <span className="shrink-0 text-muted-foreground">{bin}</span>
             )}
             <textarea
@@ -304,7 +432,7 @@ export const TerminalDialog = ({
               disabled={isRunning}
               spellCheck={false}
               autoComplete="off"
-              className="min-w-0 flex-1 resize-none overflow-hidden bg-transparent caret-success outline-none disabled:opacity-0"
+              className={`min-w-0 flex-1 resize-none overflow-hidden bg-transparent outline-none disabled:opacity-0 ${isShell ? 'caret-[#FFFFFF]' : 'caret-success'}`}
             />
           </div>
         </div>

@@ -45,9 +45,11 @@ const bootstrap = async () => {
   );
 };
 
+// nest start runs `node dist/main`, so argv[1] can lack the .js extension
 if (
   process.argv[1] &&
-  import.meta.url === new URL(`file://${process.argv[1]}`).href
+  import.meta.url ===
+    new URL(`file://${process.argv[1].replace(/(\.js)?$/, '.js')}`).href
 ) {
   await bootstrap();
 }

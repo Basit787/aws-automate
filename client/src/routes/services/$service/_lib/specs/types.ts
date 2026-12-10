@@ -15,11 +15,26 @@ export type Field = {
 
 export type Row = Record<string, unknown>;
 
+export type FormExtra =
+  | {
+      kind: 'role';
+      name: string;
+      label: string;
+      trustedService: string;
+      suggested: string[];
+      preselected: string[];
+    }
+  | { kind: 'bucketGrant'; name: string; label: string }
+  | { kind: 'secret'; name: string; label: string; hint: string }
+  | { kind: 'keyValues'; name: string; label: string };
+
 export type FormSpec = {
   actionId: string;
   label: string;
   level: Level;
   fields: Field[];
+  /** IAM role, secret and key/value inputs shown under the fields */
+  extras?: FormExtra[];
   /** values taken from the selected table row */
   fromRow?: (row: Row) => Record<string, unknown>;
   /** turn form values into the action input */

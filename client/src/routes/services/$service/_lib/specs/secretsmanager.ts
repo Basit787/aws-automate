@@ -20,6 +20,7 @@ export const secretsmanagerSpec: ServiceSpec = {
           optional: true,
         },
       ],
+      extras: [{ kind: 'keyValues', name: 'values', label: 'Key/value pairs' }],
     },
   ],
   row: [

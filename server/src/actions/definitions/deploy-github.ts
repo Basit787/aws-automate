@@ -5,6 +5,8 @@ import { z } from 'zod';
 import { awsRead, awsTry, defaultVpcId, isNotFound, read, shortHash, write } from '../lib/helpers.js';
 import { describeCluster, describeService } from './ecs.js';
 import { ActionError, type Step, type WriteAction } from '../types.js';
+import { secretGrant, secretKeys, secretName } from './data-services.js';
+import { roleChoice, roleSteps } from './iam.js';
 
 export const BUILD_TIMEOUT_MS = 900_000;
 export const WAIT_TIMEOUT_MS = 600_000;
@@ -24,6 +26,8 @@ const input = z.object({
   memory: z.enum(['512', '1024', '2048', '3072', '4096', '8192']).default('512'),
   serviceName: z.string().regex(/^[a-z0-9-]{1,40}$/).optional(),
   cluster: z.string().regex(/^[A-Za-z0-9_-]{1,255}$/).default('aa-default'),
+  taskRole: roleChoice.optional(),
+  secret: secretName.optional(),
 });
 type Input = z.infer<typeof input>;
 
@@ -252,6 +256,22 @@ export const deployGithub: WriteAction<Input> = {
         ]),
       );
     }
+    let taskRoleArn: string | undefined;
+    if (inp.taskRole) {
+      const taskRole = await roleSteps(ctx, inp.taskRole, 'ecs-tasks.amazonaws.com', 'task-role');
+      steps.push(...taskRole.steps);
+      facts.push(...taskRole.facts);
+      taskRoleArn = taskRole.arn;
+    }
+    let secrets: { name: string; valueFrom: string }[] | undefined;
+    if (inp.secret) {
+      const grant = await secretGrant(ctx, inp.secret, EXEC_ROLE);
+      const keys = await secretKeys(ctx, grant.arn);
+      steps.push(grant.step);
+      // ECS reads each key at task start, so the values never pass through the app or the task definition
+      secrets = keys.map((k) => ({ name: k, valueFrom: `${grant.arn}:${k}::` }));
+      facts.push(`Env vars from secret ${inp.secret}: ${keys.join(', ') || 'none'}`);
+    }
     if (!logExists) steps.push(write('log-group-create', `Create log group ${logGroup}`, ['logs', 'create-log-group', '--log-group-name', logGroup]));
 
     const taskDef = {
@@ -261,12 +281,14 @@ export const deployGithub: WriteAction<Input> = {
       cpu: inp.cpu,
       memory: inp.memory,
       executionRoleArn: roleArn,
+      ...(taskRoleArn ? { taskRoleArn } : {}),
       containerDefinitions: [
         {
           name: svc,
           image: taskImage,
           essential: true,
           portMappings: [{ containerPort: inp.containerPort, protocol: 'tcp' }],
+          ...(secrets ? { secrets } : {}),
           logConfiguration: {
             logDriver: 'awslogs',
             options: { 'awslogs-group': logGroup, 'awslogs-region': ctx.region, 'awslogs-stream-prefix': svc },
@@ -278,7 +300,7 @@ export const deployGithub: WriteAction<Input> = {
       write('taskdef', 'Register task definition', ['ecs', 'register-task-definition', '--cli-input-json', JSON.stringify(taskDef)], {
         capture: { arn: 'taskDefinition.taskDefinitionArn' },
         // a just-created execution role may not be usable for a few seconds
-        retry: roleArn.startsWith('{{') ? { times: 5, delayMs: 5000 } : undefined,
+        retry: roleArn.startsWith('{{') || taskRoleArn?.startsWith('{{') ? { times: 5, delayMs: 5000 } : undefined,
       }),
     );
 

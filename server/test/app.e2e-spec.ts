@@ -58,7 +58,6 @@ describe('auth + vault + accounts (e2e)', () => {
     cli = new FakeCli();
     const config = new ConfigService({
       DATA_DIR: dataDir,
-      ANTHROPIC_API_KEY: '',
       DATABASE_URL: '',
       BETTER_AUTH_SECRET: 'test-secret-test-secret-test-secret-1234',
       BETTER_AUTH_URL: ORIGIN,
@@ -246,11 +245,5 @@ describe('auth + vault + accounts (e2e)', () => {
     await http().post('/api/unlock').set('Cookie', cookie2).send({ password: 'another long password' }).expect(200);
     await http().delete('/api/vault').set('Origin', ORIGIN).set('Cookie', cookie2).expect(200);
     expect((await http().get('/api/status')).body).toEqual({ state: 'setup' });
-  });
-
-  it('chat without an API key reports it over SSE', async () => {
-    const { cookie } = await doSetup();
-    const r = await http().post('/api/chat/messages').set('Cookie', cookie).send({ text: 'hi' }).expect(200);
-    expect(r.text).toContain('ANTHROPIC_API_KEY');
   });
 });

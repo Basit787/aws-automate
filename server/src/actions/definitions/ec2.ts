@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { awsRead, defaultVpcId, tagName, write } from '../lib/helpers.js';
-import { type Action, ActionError, type WriteAction } from '../types.js';
+import { type Action, ActionError, type Step, type WriteAction } from '../types.js';
+import { roleChoice, roleSteps } from './iam.js';
 
 const ids = z.array(z.string().regex(/^i-[0-9a-f]{8,17}$/, 'not an instance id')).min(1).max(20);
 const AMI_PARAM = '/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64';
@@ -77,6 +78,7 @@ export const ec2Actions: Action[] = [
       instanceType: z.string().regex(/^[a-z0-9]+\.[a-z0-9]+$/).default('t3.micro'),
       keyName: z.string().optional(),
       count: z.number().int().min(1).max(5).default(1),
+      role: roleChoice.optional(),
     }),
     iamActions: ['ec2:RunInstances', 'ec2:CreateTags', 'ssm:GetParameters'],
     async prepare(input, ctx) {
@@ -101,14 +103,53 @@ export const ec2Actions: Action[] = [
         `ResourceType=instance,Tags=[{Key=Name,Value=${input.name}}]`,
       ];
       if (input.keyName) args.push('--key-name', input.keyName);
+      const facts = [`AMI ${ami} (Amazon Linux 2023)`, `Default VPC ${vpc}`];
+      const steps: Step[] = [];
+      if (input.role) {
+        const role = await roleSteps(ctx, input.role, 'ec2.amazonaws.com');
+        steps.push(...role.steps);
+        facts.push(...role.facts);
+        const profiles = role.created
+          ? []
+          : (
+              await awsRead<{ InstanceProfiles?: { InstanceProfileName: string }[] }>(
+                ctx,
+                ['iam', 'list-instance-profiles-for-role', '--role-name', input.role.name],
+                `Looking up instance profiles of ${input.role.name}`,
+              )
+            ).InstanceProfiles?.map((p) => p.InstanceProfileName).sort() ?? [];
+        // EC2 takes a role through an instance profile; reuse the role's own or create one named after it
+        const profile = profiles[0] ?? input.role.name;
+        if (!profiles.length) {
+          steps.push(
+            write('profile-create', `Create instance profile ${profile}`, [
+              'iam',
+              'create-instance-profile',
+              '--instance-profile-name',
+              profile,
+            ]),
+            write('profile-add-role', `Add role ${input.role.name} to instance profile ${profile}`, [
+              'iam',
+              'add-role-to-instance-profile',
+              '--instance-profile-name',
+              profile,
+              '--role-name',
+              input.role.name,
+            ]),
+          );
+        }
+        args.push('--iam-instance-profile', `Name=${profile}`);
+      }
+      // a new role or instance profile takes a few seconds before EC2 accepts it
+      steps.push(write('run', 'Launch instance(s)', args, steps.length ? { retry: { times: 6, delayMs: 5000 } } : {}));
       return {
         actionId: 'ec2_launch_instance',
         input,
         title: `Launch ${input.count} × ${input.instanceType} named ${input.name}`,
         destructive: false,
         warning: 'Running instances cost money until stopped or terminated.',
-        facts: [`AMI ${ami} (Amazon Linux 2023)`, `Default VPC ${vpc}`],
-        steps: [write('run', 'Launch instance(s)', args)],
+        facts,
+        steps,
       };
     },
   },

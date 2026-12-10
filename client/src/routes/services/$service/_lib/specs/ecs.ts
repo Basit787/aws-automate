@@ -60,6 +60,29 @@ export const ecsSpec: ServiceSpec = {
           default: 'aa-default',
         },
       ],
+      extras: [
+        {
+          kind: 'role',
+          name: 'taskRole',
+          label: 'Task role',
+          trustedService: 'ecs-tasks.amazonaws.com',
+          suggested: [
+            'arn:aws:iam::aws:policy/AmazonS3ReadOnlyAccess',
+            'arn:aws:iam::aws:policy/AmazonS3FullAccess',
+            'arn:aws:iam::aws:policy/AmazonDynamoDBFullAccess',
+            'arn:aws:iam::aws:policy/AmazonSQSFullAccess',
+            'arn:aws:iam::aws:policy/AmazonSNSFullAccess',
+            'arn:aws:iam::aws:policy/CloudWatchLogsFullAccess',
+          ],
+          preselected: [],
+        },
+        {
+          kind: 'secret',
+          name: 'secret',
+          label: 'Secret for env vars',
+          hint: 'each key becomes an env var in the container',
+        },
+      ],
     },
     {
       actionId: 'ecs_create_cluster',

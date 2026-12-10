@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { awsRead, awsTry, write } from '../lib/helpers.js';
+import { awsRead, awsTry, isNotFound, write } from '../lib/helpers.js';
 import {
   type Action,
   ActionError,
@@ -7,13 +7,13 @@ import {
   type Step,
 } from '../types.js';
 
-const iamName = z
+export const iamName = z
   .string()
   .regex(
     /^[A-Za-z0-9+=,.@_-]{1,64}$/,
     'IAM names are 1-64 chars: letters, digits and +=,.@_-',
   );
-const policyArn = z
+export const policyArn = z
   .string()
   .regex(
     /^arn:aws:iam::(aws|\d{12}):policy\/[A-Za-z0-9+=,.@_/-]+$/,
@@ -21,7 +21,7 @@ const policyArn = z
   );
 const kind = z.enum(['user', 'role', 'group']);
 
-const TRUSTED_SERVICES = [
+export const TRUSTED_SERVICES = [
   'lambda.amazonaws.com',
   'ecs-tasks.amazonaws.com',
   'ec2.amazonaws.com',
@@ -98,7 +98,161 @@ function detachSteps(
   ];
 }
 
+export function trustPolicy(service: string): string {
+  return JSON.stringify({
+    Version: '2012-10-17',
+    Statement: [
+      {
+        Effect: 'Allow',
+        Principal: { Service: service },
+        Action: 'sts:AssumeRole',
+      },
+    ],
+  });
+}
+
+/** The role a new resource runs with: an existing one, or a new one created with the ticked policies. */
+export const roleChoice = z.object({
+  name: iamName,
+  create: z.boolean().default(false),
+  policyArns: z.array(policyArn).max(10).default([]),
+});
+export type RoleChoice = z.infer<typeof roleChoice>;
+
+/** Steps that create the chosen role or attach its missing policies; the arn is a {{ref}} when the role is new. */
+export async function roleSteps(
+  ctx: ActionCtx,
+  choice: RoleChoice,
+  trustedService: string,
+  prefix = 'role',
+): Promise<{ arn: string; created: boolean; facts: string[]; steps: Step[] }> {
+  const res = await awsTry(ctx, [
+    'iam',
+    'get-role',
+    '--role-name',
+    choice.name,
+  ]);
+  const policies = [...new Set(choice.policyArns)].sort();
+  const attach = (arns: string[]) =>
+    arns.map((arn, i) =>
+      write(`${prefix}-attach-${i + 1}`, `Attach ${arn} to ${choice.name}`, [
+        'iam',
+        'attach-role-policy',
+        '--role-name',
+        choice.name,
+        '--policy-arn',
+        arn,
+      ]),
+    );
+  if (res.exitCode === 0) {
+    if (choice.create)
+      throw new ActionError(
+        `Role ${choice.name} already exists; pick it from the existing roles.`,
+      );
+    const attached = await attachedPolicies(ctx, 'role', choice.name);
+    const missing = policies.filter((p) => !attached.includes(p));
+    return {
+      arn: (res.json as { Role: { Arn: string } }).Role.Arn,
+      created: false,
+      facts: [
+        `Using role ${choice.name}${missing.length ? ` and attaching ${missing.length} more ${missing.length === 1 ? 'policy' : 'policies'}` : ''}`,
+      ],
+      steps: attach(missing),
+    };
+  }
+  if (!isNotFound(res))
+    throw new ActionError(
+      `Checking role ${choice.name} failed: ${res.stderr.trim()}`,
+    );
+  if (!choice.create)
+    throw new ActionError(`Role ${choice.name} does not exist.`);
+  return {
+    arn: `{{${prefix}-create.arn}}`,
+    created: true,
+    facts: [
+      `Role ${choice.name} will be created with ${policies.length} ${policies.length === 1 ? 'policy' : 'policies'}`,
+    ],
+    steps: [
+      write(
+        `${prefix}-create`,
+        `Create IAM role ${choice.name} trusted by ${trustedService}`,
+        [
+          'iam',
+          'create-role',
+          '--role-name',
+          choice.name,
+          '--assume-role-policy-document',
+          trustPolicy(trustedService),
+        ],
+        { capture: { arn: 'Role.Arn' } },
+      ),
+      ...attach(policies),
+    ],
+  };
+}
+
 export const iamActions: Action[] = [
+  {
+    id: 'iam_role_options',
+    service: 'iam',
+    level: 'view',
+    mutating: false,
+    description:
+      "Roles a service can assume, with their attached policies, plus the customer managed policies: the choices for a new resource's role.",
+    inputSchema: z.object({
+      trustedService: z.enum(TRUSTED_SERVICES).optional(),
+    }),
+    iamActions: [
+      'iam:ListRoles',
+      'iam:ListAttachedRolePolicies',
+      'iam:ListPolicies',
+    ],
+    async read(input, ctx) {
+      const [roles, local] = await Promise.all([
+        awsRead<{
+          Roles?: {
+            RoleName: string;
+            Arn: string;
+            Path?: string;
+            AssumeRolePolicyDocument?: unknown;
+          }[];
+        }>(ctx, ['iam', 'list-roles']),
+        awsRead<{ Policies?: { PolicyName: string; Arn: string }[] }>(ctx, [
+          'iam',
+          'list-policies',
+          '--scope',
+          'Local',
+        ]),
+      ]);
+      const usable = (roles.Roles ?? [])
+        .filter(
+          (r) =>
+            !r.Path?.startsWith('/aws-service-role/') &&
+            (!input.trustedService ||
+              JSON.stringify(r.AssumeRolePolicyDocument ?? '').includes(
+                input.trustedService,
+              )),
+        )
+        .sort((a, b) => a.RoleName.localeCompare(b.RoleName))
+        .slice(0, 50);
+      // policies only for the service's own roles, so this stays a handful of calls
+      return {
+        roles: await Promise.all(
+          usable.map(async (r) => ({
+            name: r.RoleName,
+            arn: r.Arn,
+            policies: input.trustedService
+              ? await attachedPolicies(ctx, 'role', r.RoleName)
+              : [],
+          })),
+        ),
+        policies: (local.Policies ?? []).map((p) => ({
+          name: p.PolicyName,
+          arn: p.Arn,
+        })),
+      };
+    },
+  },
   {
     id: 'iam_list_identities',
     service: 'iam',
@@ -317,16 +471,7 @@ export const iamActions: Action[] = [
     async prepare(input, ctx) {
       if (await exists(ctx, 'role', input.name))
         throw new ActionError(`Role ${input.name} already exists.`);
-      const trust = JSON.stringify({
-        Version: '2012-10-17',
-        Statement: [
-          {
-            Effect: 'Allow',
-            Principal: { Service: input.trustedService },
-            Action: 'sts:AssumeRole',
-          },
-        ],
-      });
+      const trust = trustPolicy(input.trustedService);
       const steps = [
         write(
           'create',

@@ -15,8 +15,16 @@ const guid = (value: unknown) => {
   return GUID.test(String(value).trim()) ? undefined : 'Must be a GUID';
 };
 
+const LOCAL = import.meta.env.DEV;
+
 const awsFields: DynamicField[] = [
-  { name: 'name', label: 'Account name', type: 'text', placeholder: 'staging' },
+  {
+    name: 'name',
+    label: 'Account name',
+    type: 'text',
+    placeholder: 'staging',
+    default: LOCAL ? 'test' : undefined,
+  },
   {
     name: 'region',
     label: 'Default region',
@@ -29,14 +37,21 @@ const awsFields: DynamicField[] = [
     label: 'Access key ID',
     type: 'text',
     placeholder: 'AKIA…',
+    default: LOCAL ? 'test' : undefined,
   },
-  { name: 'secretAccessKey', label: 'Secret access key', type: 'password' },
+  {
+    name: 'secretAccessKey',
+    label: 'Secret access key',
+    type: 'password',
+    default: LOCAL ? 'test' : undefined,
+  },
   {
     name: 'endpointUrl',
     label: 'Endpoint URL',
     type: 'text',
     hint: 'optional, for a local emulator like Floci or LocalStack',
     placeholder: 'http://host.docker.internal:4566',
+    default: LOCAL ? 'http://host.docker.internal:4566' : undefined,
     fullWidth: true,
     validate: (value) =>
       !value || /^https?:\/\//.test(String(value))
