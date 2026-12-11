@@ -109,3 +109,11 @@ make install   # dependencies for client and server
 make test      # server unit + e2e tests, client tests
 make lint
 ```
+
+## Contributing
+
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) for the setup, the ground rules and the checks to run, and follow the [Code of Conduct](CODE_OF_CONDUCT.md). Report security problems privately as described in [SECURITY.md](SECURITY.md).
+
+## License
+
+[MIT](LICENSE) © 2026 Basit

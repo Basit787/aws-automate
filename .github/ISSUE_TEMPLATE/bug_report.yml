@@ -1,0 +1,59 @@
+name: Bug report
+description: Something in aws-automate does not work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Never paste access keys, client secrets or unscrubbed command output here.**
+        Security problems go through the repository's Security tab → "Report a vulnerability", not issues.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Run `make full`
+        2. Add the LocalEmu test account
+        3. Open S3 and click Create bucket
+        4. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: cloud
+    attributes:
+      label: Cloud
+      options:
+        - AWS
+        - AWS through a local emulator (LocalEmu)
+        - Azure
+        - Not cloud-specific
+    validations:
+      required: true
+  - type: dropdown
+    id: run
+    attributes:
+      label: How do you run it?
+      options:
+        - make up
+        - make full
+        - make dev
+    validations:
+      required: true
+  - type: input
+    id: commit
+    attributes:
+      label: Commit
+      description: Output of `git rev-parse --short HEAD`.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant lines from `make logs` or the browser console. Check they contain no keys or secrets.
+      render: text
